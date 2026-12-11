@@ -5,6 +5,68 @@ All notable changes to **daily-core-sdk** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.27.0] - 2026-12-10
+
+### Added
+
+- Added `daily_core_call_client_stop_dialin()`, with a `sessionId`, an
+  optional `scope` (`call`, the default, hangs up the connected caller and
+  keeps the dial-in endpoint up; `endpoint` stops the whole dial-in session)
+  and optional `sipHeaders` for the BYE sent to the caller.
+
+- Added `daily_core_call_client_stop_dialout_with_sip_headers()`, to stop a
+  dial-out with SIP headers (a JSON object of `User-to-User` or `X-*` header
+  names to string values) sent on the BYE that ends the call. Not supported on
+  phone (PSTN) calls.
+
+- Added `sipHeaders` to `daily_core_call_client_sip_call_transfer()` and
+  `daily_core_call_client_sip_refer()` settings: `User-to-User` or `X-*` SIP
+  headers to pass call context to the transfer target. SIP targets only.
+
+- Added `callerName`, `extension` and `waitBeforeExtensionDialSec` to
+  `daily_core_call_client_sip_call_transfer()` settings, as in daily-js.
+  `callerName` is the SIP From display name shown on a SIP transfer target
+  (not with `daily_core_call_client_sip_refer()`); `extension` is dialed after
+  a phone transfer target connects.
+
+- Added `callerName` and `videoSettings` (`width`, `height`, `fps`,
+  `videoBitrate` and a `layout`: `sip-active`, `sip-grid`, `sip-single` or
+  `sip-portrait`) to SIP `daily_core_call_client_start_dialout()` settings,
+  and `provider` to phone dial-out settings. `provider` now also accepts
+  `signalwire`.
+
+- `dialin-stopped` and `dialout-stopped` now include `sipByeHeaders` (the
+  `User-to-User`, `X-*` and `Reason` headers of the BYE) when the far end hung
+  up and sent any of them.
+
+- `dialin-ready` now includes the dial-in `sessionId`, to use with
+  `daily_core_call_client_stop_dialin()`.
+
+- `dialout-connected`, `dialout-answered`, `dialout-stopped` and
+  `dialout-warning` now include `callerName`.
+
+### Changed
+
+- `daily_core_call_client_stop_dialout()` now reports the server's error
+  message when it refuses to stop a dial-out, instead of an unknown error.
+
+### Fixed
+
+- Fixed blocking audio writes to virtual microphones and custom audio sources
+  never returning, and the audio going silent, if the microphone or track was
+  stopped while a write was pending, e.g. after a meeting move or when the
+  microphone was turned off and on. Writes with a completion callback were not
+  affected.
+
+- Fixed a crash (SIGSEGV) when a participant joined a two-person call while
+  the local camera was turned off after having been on.
+
+- Fixed media not recovering after a meeting move or a signalling
+  reconnection more than 5 minutes after joining the call.
+
+- Fixed signalling falling back to the previous server, instead of the new
+  one, when reconnecting after a meeting move failed.
+
 ## [0.26.1] - 2026-11-12
 
 ### Fixed
