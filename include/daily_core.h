@@ -316,6 +316,10 @@ typedef struct DailyCallClientDialoutFns {
   void (*stop_dialout)(struct DailyRawCallClient *client,
                        uint64_t request_id,
                        const char *participant_id);
+  void (*stop_dialout_with_sip_headers)(struct DailyRawCallClient *client,
+                                        uint64_t request_id,
+                                        const char *participant_id,
+                                        const char *sip_headers);
 } DailyCallClientDialoutFns;
 
 typedef struct DailyCallClientSipFns {
@@ -323,6 +327,7 @@ typedef struct DailyCallClientSipFns {
                         uint64_t request_id,
                         const char *properties);
   void (*refer)(struct DailyRawCallClient *client, uint64_t request_id, const char *properties);
+  void (*stop_dialin)(struct DailyRawCallClient *client, uint64_t request_id, const char *properties);
 } DailyCallClientSipFns;
 
 typedef void WebrtcPeerConnectionFactory;
@@ -697,6 +702,16 @@ void daily_core_call_client_stop_dialout(struct DailyRawCallClient *client,
                                          const char *participant_id);
 
 /**
+ * Stop an existing dial-out session, with custom SIP headers (a JSON object
+ * of `User-to-User` or `X-*` header names to string values) for the BYE that
+ * ends the call. `sip_headers` can be null.
+ */
+void daily_core_call_client_stop_dialout_with_sip_headers(struct DailyRawCallClient *client,
+                                                          uint64_t request_id,
+                                                          const char *participant_id,
+                                                          const char *sip_headers);
+
+/**
  * Send DTMF tones in a dial-out session.
  */
 void daily_core_call_client_send_dtmf(struct DailyRawCallClient *client,
@@ -995,6 +1010,14 @@ void daily_core_call_client_sip_call_transfer(struct DailyRawCallClient *client,
 void daily_core_call_client_sip_refer(struct DailyRawCallClient *client,
                                       uint64_t request_id,
                                       const char *properties);
+
+/**
+ * Stop a dial-in: hang up the connected caller (scope `call`, the default)
+ * or stop the whole dial-in session (scope `endpoint`).
+ */
+void daily_core_call_client_stop_dialin(struct DailyRawCallClient *client,
+                                        uint64_t request_id,
+                                        const char *properties);
 
 struct DailyCallClientSubscriptionsFns daily_core_call_client_subscriptions_fns(void);
 
