@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 #
 # Updates daily-core-sys to a Daily Core SDK release: regenerates the bindings
-# from this checkout's include/daily_core.h, and sets the crate version, the
-# SDK version and the archive checksums in build.rs.
+# from this checkout's include/daily_core.h, sets the crate version, the SDK
+# version and the archive checksums in build.rs, and makes daily-rs depend on
+# the new version.
 #
 # Usage: rust/daily-core-sys/update-sdk.sh VERSION    (e.g. 0.28.0)
 #
@@ -49,16 +50,28 @@ while read -r platform sum; do
     entries+="    (\n        \"$platform\",\n        \"$sum\",\n    ),\n"
 done <<< "$checksums"
 
-python3 - "$crate_dir/build.rs" "$version" "$entries" <<'PY'
+python3 - "$crate_dir" "$version" "$entries" <<'PY'
 import re, sys
-path, version, entries = sys.argv[1], sys.argv[2], sys.argv[3].replace("\\n", "\n")
-src = open(path).read()
-src = re.sub(r'const SDK_VERSION: &str = "[^"]*";', f'const SDK_VERSION: &str = "{version}";', src)
-src = re.sub(r'(const SDK_CHECKSUMS: &\[\(&str, &str\)\] = &\[\n).*?(\];)', lambda m: m.group(1) + entries + m.group(2), src, flags=re.S)
-open(path, "w").write(src)
+
+crate_dir, version, entries = sys.argv[1], sys.argv[2], sys.argv[3].replace("\\n", "\n")
+
+def update(path, pattern, replacement, flags=0):
+    """Replaces the first match of `pattern` in `path`, or fails."""
+    text = open(path).read()
+    text, count = re.subn(pattern, replacement, text, count=1, flags=flags)
+    if count != 1:
+        sys.exit(f"{path}: no match for {pattern!r}")
+    open(path, "w").write(text)
+
+build_rs = f"{crate_dir}/build.rs"
+update(build_rs, r'const SDK_VERSION: &str = "[^"]*";', f'const SDK_VERSION: &str = "{version}";')
+update(build_rs, r'(const SDK_CHECKSUMS: &\[\(&str, &str\)\] = &\[\n).*?(\];)',
+       lambda m: m.group(1) + entries + m.group(2), re.S)
+# The crate's version is the SDK's: the first `version` in Cargo.toml.
+update(f"{crate_dir}/Cargo.toml", r'^version = "[^"]*"', f'version = "{version}"', re.M)
+update(f"{crate_dir}/../daily-rs/Cargo.toml",
+       r'^(daily-core-sys = \{ version = )"[^"]*"', rf'\1"{version}"', re.M)
 PY
 
-sed -i.bak "0,/^version = \".*\"/s//version = \"$version\"/" "$crate_dir/Cargo.toml"
-rm "$crate_dir/Cargo.toml.bak"
-
-echo "daily-core-sys updated to $version. Also update the daily-core-sys version in daily-rs/Cargo.toml."
+echo "daily-core-sys updated to $version, and daily-rs depends on it."
+echo "Bump the daily-rs version too: a new daily-core-sys is a breaking change for it."
