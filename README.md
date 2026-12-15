@@ -127,6 +127,17 @@ See the [`daily-rs` README](./rust/daily-rs) to get started, and the
 [`daily-core-sys` README](./rust/daily-core-sys) to build offline or ship the
 library with your app.
 
+To test the crates, from `rust/`:
+
+```bash
+DAILY_ROOM_URL=https://YOUR_DOMAIN.daily.co/ROOM cargo test -- --include-ignored
+```
+
+Without `DAILY_ROOM_URL`, the tests that need a Daily room are skipped. With
+it, they join two clients, send audio and video between them, and check that
+every event Daily Core sends reads into the daily-rs types without losing a
+field.
+
 ## 🧪 Examples
 
 C++:

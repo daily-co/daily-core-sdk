@@ -1,8 +1,21 @@
 //! A Rust client for [Daily](https://daily.co) built on top of the
-//! [Daily C/C++ SDK](https://github.com/daily-co/daily-core-sdk). The
-//! [`daily-core-sys`](daily_core_sys) crate downloads and links the SDK. See
-//! its documentation for the supported platforms and for shipping the library
-//! with your app.
+//! [Daily Core SDK](https://github.com/daily-co/daily-core-sdk). Use it to
+//! build apps that join Daily calls, such as bots and media pipelines.
+//!
+//! - Join calls, and manage participants, permissions and subscriptions.
+//! - Receive each participant's audio and video as raw frames, without copies.
+//! - Send audio and video from your own code, with custom tracks or virtual
+//!   microphone and camera devices.
+//! - Get the call's mixed audio with a virtual speaker, and detect speech with
+//!   the built-in VAD.
+//! - Send and receive app messages, and observe audio levels and network
+//!   stats.
+//! - Start recordings, live streams and transcriptions, and dial out or
+//!   transfer SIP calls.
+//!
+//! The [`daily-core-sys`](daily_core_sys) crate downloads and links the SDK.
+//! See its documentation for the supported platforms and for shipping the
+//! library with your app.
 //!
 //! # Example
 //!

@@ -1,17 +1,34 @@
 # daily-rs
 
 daily-rs is a Rust client for [Daily](https://daily.co) built on top of the
-[Daily C/C++ SDK](https://github.com/daily-co/daily-core-sdk). The
-[`daily-core-sys`](https://crates.io/crates/daily-core-sys) crate downloads and
-links the SDK for you.
+[Daily Core SDK](https://github.com/daily-co/daily-core-sdk). Use it to build
+apps that join Daily calls, such as bots and media pipelines.
 
-Supported targets: `x86_64` and `aarch64` Linux (glibc 2.28 or newer),
-`x86_64` and `aarch64` macOS, and `x86_64` Windows (MSVC).
+- Join calls, and manage participants, permissions and subscriptions.
+- Receive each participant's audio and video as raw frames, without copies.
+- Send audio and video from your own code, with custom tracks or virtual
+  microphone and camera devices.
+- Get the call's mixed audio with a virtual speaker, and detect speech with
+  the built-in VAD.
+- Send and receive app messages, and observe audio levels and network stats.
+- Start recordings, live streams and transcriptions, and dial out or transfer
+  SIP calls.
+
+[API documentation](https://docs.rs/daily-rs) ·
+[Examples](https://github.com/daily-co/daily-core-sdk/tree/main/rust/daily-rs/examples) ·
+[Daily documentation](https://docs.daily.co)
+
+## Installing
 
 ```toml
 [dependencies]
 daily-rs = "0.1"
 ```
+
+The [`daily-core-sys`](https://crates.io/crates/daily-core-sys) crate downloads
+the Daily Core SDK and links it for you. Supported targets: `x86_64` and
+`aarch64` Linux (glibc 2.28 or newer), `x86_64` and `aarch64` macOS, and
+`x86_64` Windows (MSVC).
 
 ## Example
 
@@ -45,47 +62,21 @@ async fn main() -> daily::Result<()> {
 }
 ```
 
-More in [`examples/`](examples):
+The [repository](https://github.com/daily-co/daily-core-sdk/tree/main/rust/daily-rs/examples)
+has more examples:
+
+- `join`: joins a room, prints the call's events and the audio level of each
+  remote participant.
+- `send_audio`: joins a room and sends a 440 Hz tone as the microphone.
+- `echo_bot`: a bot that repeats what it hears, with a virtual speaker, a VAD
+  and a virtual microphone.
+
+From a clone of the repository:
 
 ```bash
-cargo run --example join -- https://YOUR_DOMAIN.daily.co/ROOM
-cargo run --example send_audio -- https://YOUR_DOMAIN.daily.co/ROOM
+cd rust/daily-rs
 cargo run --example echo_bot -- https://YOUR_DOMAIN.daily.co/ROOM
 ```
-
-## How it works
-
-- **Requests**: methods like `join()` send the request right away and return a
-  `Request`. Await it for the result, or drop it if you don't need the result.
-  It works with any async runtime, and `Request::wait()` blocks for code that
-  isn't async.
-- **Events**: arrive in order on the `Events` returned by `CallClient::new()`.
-  They're buffered until you read them, with no limit: keep reading them, or
-  drop the `Events` if you don't need them.
-- **Releasing the client**: dropping the `CallClient` (or calling
-  `release()`) blocks until Daily Core has stopped it. Leave the call first.
-- **Audio and video**: renderer callbacks get each frame borrowed from Daily
-  Core, without a copy, on a Daily Core thread for that renderer. Keep them
-  short and copy what you need to keep.
-- **Virtual devices**: `VirtualMicrophoneDevice` and `VirtualCameraDevice` send
-  what you write, as if they were real devices, and `VirtualSpeakerDevice`
-  gives you the call's mixed audio. `Vad` detects speech.
-- **Settings and events**: typed, in `daily::types`, with the same fields as in
-  [daily-js](https://docs.daily.co/reference/daily-js). Settings you send have
-  every field optional: build them from `default()` with the `with_*`
-  setters.
-
-## Testing
-
-`cargo test` runs against the real Daily Core library. The tests that need a
-Daily room run when `DAILY_ROOM_URL` is set:
-
-```bash
-DAILY_ROOM_URL=https://YOUR_DOMAIN.daily.co/ROOM cargo test -- --include-ignored
-```
-
-They join two clients, send audio and video between them, and check that every
-event Daily Core sends reads into the daily-rs types without losing a field.
 
 ## Building offline
 
@@ -128,4 +119,5 @@ on `daily-core-sys` too.
 
 ## License
 
-BSD 2-Clause License. See [LICENSE](LICENSE).
+BSD 2-Clause License. See
+[LICENSE](https://github.com/daily-co/daily-core-sdk/blob/main/rust/daily-rs/LICENSE).

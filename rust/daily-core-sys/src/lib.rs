@@ -1,5 +1,5 @@
 //! Raw FFI bindings to Daily Core, the native library of the
-//! [Daily C/C++ SDK](https://github.com/daily-co/daily-core-sdk).
+//! [Daily Core SDK](https://github.com/daily-co/daily-core-sdk).
 //!
 //! These are the declarations of `daily_core.h`, generated with bindgen. For a
 //! safe API, use the [`daily-rs`](https://crates.io/crates/daily-rs) crate.

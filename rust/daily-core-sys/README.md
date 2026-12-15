@@ -1,7 +1,7 @@
 # daily-core-sys
 
 Raw FFI bindings to Daily Core, the native library of the
-[Daily C/C++ SDK](https://github.com/daily-co/daily-core-sdk). For a safe Rust
+[Daily Core SDK](https://github.com/daily-co/daily-core-sdk). For a safe Rust
 API, use [`daily-rs`](https://crates.io/crates/daily-rs).
 
 The version of this crate is the version of the SDK it links.
@@ -64,4 +64,5 @@ release, with `gh`), and makes daily-rs depend on the new version.
 
 ## License
 
-BSD 2-Clause License. See [LICENSE](LICENSE).
+BSD 2-Clause License. See
+[LICENSE](https://github.com/daily-co/daily-core-sdk/blob/main/rust/daily-core-sys/LICENSE).
