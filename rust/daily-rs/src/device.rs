@@ -20,7 +20,7 @@ use tokio::sync::oneshot;
 
 use crate::context::device_manager;
 use crate::error::{Error, Result};
-use crate::media::{ColorFormat, WriteFrames, cstring, frames_in, on_frames_written};
+use crate::media::{ColorFormat, WriteFrames, cstring, frames_in, on_frames_written, pad_to_10ms};
 
 /// The virtual microphones, by device pointer, with their names. Daily Core
 /// asks for the name of the selected microphone, but has no function to get a
@@ -190,11 +190,12 @@ impl VirtualMicrophoneDevice {
     /// resolves, with the number of frames written, once they've been sent:
     /// at once, with 0, if the microphone isn't in use.
     ///
-    /// Write multiples of 10ms: the last 10ms chunk is only sent once it's
-    /// full. If it isn't full, Daily Core also resolves the future at once,
-    /// before any of the samples are sent.
+    /// Daily Core sends audio in 10ms chunks: if the samples don't end on a
+    /// whole 10ms, they're padded with silence.
     pub fn write_frames(&self, samples: &[i16]) -> Result<WriteFrames> {
-        let num_frames = frames_in(samples, self.channels)?;
+        let requested = frames_in(samples, self.channels)?;
+        let samples = pad_to_10ms(samples, self.sample_rate, self.channels);
+        let num_frames = samples.len() / self.channels;
         let (sender, receiver) = oneshot::channel::<usize>();
         // Daily Core calls on_frames_written exactly once, which frees this.
         let target = Box::into_raw(Box::new(sender));
@@ -208,11 +209,15 @@ impl VirtualMicrophoneDevice {
                 target.cast(),
             );
         }
-        Ok(WriteFrames { receiver })
+        Ok(WriteFrames {
+            receiver,
+            requested,
+        })
     }
 
     /// Writes 16-bit samples, and blocks until they've been sent. Returns the
-    /// number of frames written.
+    /// number of frames written. Like [`write_frames()`](Self::write_frames),
+    /// it pads them to a whole 10ms.
     ///
     /// # Panics
     ///

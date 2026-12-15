@@ -1,5 +1,6 @@
 //! Receiving and sending audio and video.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::future::Future;
@@ -474,11 +475,13 @@ impl CustomAudioSource {
     /// which paces the writes in real time. Drop it if you don't need to
     /// wait.
     ///
-    /// Write multiples of 10ms: the last 10ms chunk is only sent once it's
-    /// full. If it isn't full, Daily Core also resolves the future at once,
-    /// before any of the samples are sent.
+    /// Daily Core sends audio in 10ms chunks: if the samples don't end on a
+    /// whole 10ms, they're padded with silence, as with
+    /// [`write_frames_blocking()`](Self::write_frames_blocking).
     pub fn write_frames(&self, samples: &[i16]) -> Result<WriteFrames> {
-        let num_frames = frames_in(samples, self.channels)?;
+        let requested = frames_in(samples, self.channels)?;
+        let samples = pad_to_10ms(samples, self.sample_rate, self.channels);
+        let num_frames = samples.len() / self.channels;
         let (sender, receiver) = oneshot::channel::<usize>();
         // Daily Core calls on_frames_written exactly once, which frees this.
         let target = Box::into_raw(Box::new(sender));
@@ -495,12 +498,17 @@ impl CustomAudioSource {
                 target.cast(),
             );
         }
-        Ok(WriteFrames { receiver })
+        Ok(WriteFrames {
+            receiver,
+            requested,
+        })
     }
 
     /// Writes 16-bit samples, interleaved if there's more than one channel,
     /// and blocks until they've been sent. Returns the number of frames
     /// written.
+    ///
+    /// If the samples don't end on a whole 10ms, they're padded with silence.
     pub fn write_frames_blocking(&self, samples: &[i16]) -> Result<usize> {
         let num_frames = frames_in(samples, self.channels)?;
         let written = unsafe {
@@ -527,6 +535,21 @@ fn c_sample_rate(sample_rate: u32, channels: usize) -> Result<i32> {
         .ok()
         .filter(|&rate| rate > 0)
         .ok_or_else(|| Error::InvalidArgument(format!("sample rate {sample_rate}")))
+}
+
+/// Pads `samples` with silence to a whole number of 10ms chunks.
+///
+/// Daily Core's asynchronous writes keep a partial last chunk for the next
+/// write, and then call the completion at once, before sending anything. Its
+/// blocking writes pad instead, which this does for both.
+pub(crate) fn pad_to_10ms(samples: &[i16], sample_rate: u32, channels: usize) -> Cow<'_, [i16]> {
+    let chunk = sample_rate as usize / 100 * channels;
+    if chunk == 0 || samples.len().is_multiple_of(chunk) {
+        return Cow::Borrowed(samples);
+    }
+    let mut padded = samples.to_vec();
+    padded.resize(samples.len().next_multiple_of(chunk), 0);
+    Cow::Owned(padded)
 }
 
 pub(crate) fn frames_in(samples: &[i16], channels: usize) -> Result<usize> {
@@ -556,6 +579,8 @@ pub(crate) unsafe extern "C" fn on_frames_written(
 #[must_use = "the frames are sent even if this is dropped; await it to pace writes"]
 pub struct WriteFrames {
     pub(crate) receiver: oneshot::Receiver<usize>,
+    /// The frames the caller wrote, without padding.
+    pub(crate) requested: usize,
 }
 
 impl WriteFrames {
@@ -565,7 +590,10 @@ impl WriteFrames {
     ///
     /// Panics if called from inside an async runtime. Await it there.
     pub fn wait(self) -> usize {
-        self.receiver.blocking_recv().unwrap_or(0)
+        self.receiver
+            .blocking_recv()
+            .unwrap_or(0)
+            .min(self.requested)
     }
 }
 
@@ -573,9 +601,10 @@ impl Future for WriteFrames {
     type Output = usize;
 
     fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<usize> {
+        let requested = self.requested;
         Pin::new(&mut self.receiver)
             .poll(cx)
-            .map(|result| result.unwrap_or(0))
+            .map(|result| result.unwrap_or(0).min(requested))
     }
 }
 
@@ -725,6 +754,17 @@ pub(crate) fn cstring(value: &str) -> Result<CString> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn writes_are_padded_to_10ms() {
+        // 10ms of 16 kHz mono is 160 samples, and of 48 kHz stereo 960.
+        assert!(matches!(pad_to_10ms(&[1; 320], 16000, 1), Cow::Borrowed(_)));
+        assert_eq!(pad_to_10ms(&[1; 161], 16000, 1).len(), 320);
+        let padded = pad_to_10ms(&[1; 1000], 48000, 2);
+        assert_eq!(padded.len(), 1920);
+        assert_eq!((padded[999], padded[1000], padded[1919]), (1, 0, 0));
+        assert!(pad_to_10ms(&[], 16000, 1).is_empty());
+    }
 
     #[test]
     fn replacing_a_renderer_drops_the_old_callback() {
