@@ -680,6 +680,8 @@ impl CallClient {
         })
     }
 
+    /// Stops the audio levels from
+    /// [`start_remote_participants_audio_level_observer()`](Self::start_remote_participants_audio_level_observer).
     pub fn stop_remote_participants_audio_level_observer(&self) -> Request<()> {
         self.request(unit, |raw, id| unsafe {
             sys::daily_core_call_client_stop_remote_participants_audio_level_observer(raw, id)
@@ -693,6 +695,8 @@ impl CallClient {
         })
     }
 
+    /// Stops the audio level from
+    /// [`start_local_audio_level_observer()`](Self::start_local_audio_level_observer).
     pub fn stop_local_audio_level_observer(&self) -> Request<()> {
         self.request(unit, |raw, id| unsafe {
             sys::daily_core_call_client_stop_local_audio_level_observer(raw, id)

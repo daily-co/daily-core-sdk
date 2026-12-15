@@ -24,6 +24,7 @@ setters!(ClientSettings {
     with_connection(connection: ConnectionSettings),
 });
 
+/// Connection settings, for [`ClientSettings`].
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ConnectionSettings {
@@ -75,6 +76,7 @@ setters!(InputSettings {
     with_custom_audio(custom_audio: HashMap<String, CustomTrackInput>),
 });
 
+/// The camera input: whether it's on, and its settings.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CameraInput {
@@ -154,6 +156,7 @@ setters!(CameraSettings {
     with_custom_track(custom_track: CustomTrack),
 });
 
+/// Which way a camera faces.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum FacingMode {
@@ -172,6 +175,7 @@ pub enum VideoProcessor {
     BackgroundBlur { strength: f64 },
 }
 
+/// The microphone input: whether it's on, and its settings.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MicrophoneInput {
@@ -260,6 +264,7 @@ impl CustomTrackInput {
     }
 }
 
+/// The settings of a screen share or custom track input.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CustomTrackSettings {
@@ -278,6 +283,9 @@ pub struct CustomTrack {
 }
 
 impl CustomTrack {
+    /// A custom track, by the ID of e.g. a
+    /// [`CustomAudioTrack`](crate::CustomAudioTrack) or
+    /// [`CustomVideoTrack`](crate::CustomVideoTrack).
     pub fn new(id: impl Into<String>) -> Self {
         Self { id: id.into() }
     }
@@ -314,6 +322,7 @@ setters!(PublishingSettings {
     with_custom_audio(custom_audio: HashMap<String, AudioPublishing>),
 });
 
+/// Whether a video track is sent, and how.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VideoPublishing {
@@ -384,6 +393,7 @@ pub enum VideoQuality {
     High,
 }
 
+/// A video codec.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "UPPERCASE")]
 pub enum VideoCodec {
@@ -465,6 +475,7 @@ setters!(EncodingParameters {
     with_network_priority(network_priority: EncodingPriority),
 });
 
+/// The priority of an encoding, as in WebRTC.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum EncodingPriority {
@@ -474,6 +485,7 @@ pub enum EncodingPriority {
     High,
 }
 
+/// Whether an audio track is sent, and how.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AudioPublishing {
@@ -565,6 +577,7 @@ impl<'de> Deserialize<'de> for AudioSendSettings {
     }
 }
 
+/// Mono or stereo audio.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ChannelConfig {
@@ -600,6 +613,7 @@ pub enum IcePlacement {
     Front,
 }
 
+/// A STUN or TURN server.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct IceServer {
@@ -632,6 +646,7 @@ pub struct AvailableDevices {
     pub audio: Vec<MediaDeviceInfo>,
 }
 
+/// A device Daily sees.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]

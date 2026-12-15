@@ -20,6 +20,7 @@ pub struct LeftParticipant {
     pub info: ParticipantInfo,
 }
 
+/// Who a participant is.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
@@ -78,6 +79,7 @@ pub struct MediaTrack {
     pub id: String,
 }
 
+/// The state of a track.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 #[non_exhaustive]
@@ -93,6 +95,7 @@ pub enum MediaState {
     Unknown,
 }
 
+/// Why a track is off.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
@@ -288,6 +291,7 @@ setters!(RemoteParticipantUpdate {
     with_inputs_enabled(inputs_enabled: InputsEnabledUpdate),
 });
 
+/// Turns a remote participant's inputs on or off, as a meeting owner.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InputsEnabledUpdate {

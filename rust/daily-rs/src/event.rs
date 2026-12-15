@@ -47,9 +47,11 @@ pub enum Event {
         /// The sender's session ID.
         from: String,
     },
-    AvailableDevicesUpdated {
-        available_devices: AvailableDevices,
-    },
+    /// The devices changed, e.g. a virtual device was created. See
+    /// [`available_devices()`](crate::CallClient::available_devices).
+    AvailableDevicesUpdated { available_devices: AvailableDevices },
+    /// The call is joining, joined, leaving or left. See
+    /// [`call_state()`](crate::CallClient::call_state).
     CallStateUpdated {
         state: CallState,
         /// The call configuration, once joined.
@@ -59,39 +61,54 @@ pub enum Event {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         error: Option<CallStateError>,
     },
+    /// A phone or SIP caller dialed in and joined the call.
     DialinConnected(DialinConnected),
+    /// A dial-in failed.
     DialinError(DialinError),
+    /// The room's SIP endpoint is ready to receive dial-in calls.
     DialinReady(DialinReady),
+    /// A dial-in call ended.
     DialinStopped(DialinStopped),
+    /// A dial-in call had a problem, but goes on.
     DialinWarning(DialinWarning),
+    /// The callee of a [`start_dialout()`](crate::CallClient::start_dialout)
+    /// answered.
     DialoutAnswered(Dialout),
+    /// A dial-out connected to the phone or SIP network.
     DialoutConnected(Dialout),
+    /// A dial-out failed.
     DialoutError(DialoutError),
+    /// A dial-out call ended.
     DialoutStopped(DialoutStopped),
+    /// A dial-out call had a problem, but goes on.
     DialoutWarning(DialoutWarning),
     /// A DTMF tone from a SIP participant.
     DtmfEvent(Dtmf),
     /// An error that isn't the result of a request.
     Error {
+        /// What went wrong, from Daily Core.
         message: String,
     },
+    /// The input settings changed, e.g. after
+    /// [`update_inputs()`](crate::CallClient::update_inputs).
     InputsUpdated {
+        /// All the input settings.
         inputs: InputSettings,
     },
+    /// A live stream failed.
     LiveStreamError {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         stream_id: Option<String>,
         message: String,
     },
-    LiveStreamStarted {
-        status: LiveStreamStatus,
-    },
-    LiveStreamStopped {
-        stream_id: String,
-    },
-    LiveStreamUpdated {
-        update: LiveStreamUpdate,
-    },
+    /// A live stream started, e.g. after
+    /// [`start_live_stream()`](crate::CallClient::start_live_stream).
+    LiveStreamStarted { status: LiveStreamStatus },
+    /// A live stream stopped.
+    LiveStreamStopped { stream_id: String },
+    /// A live stream's state changed.
+    LiveStreamUpdated { update: LiveStreamUpdate },
+    /// A live stream had a problem, but goes on.
     LiveStreamWarning {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         stream_id: Option<String>,
@@ -99,63 +116,76 @@ pub enum Event {
     },
     /// The level of the audio this client sends, from 0 to 1, after
     /// [`start_local_audio_level_observer()`](crate::CallClient::start_local_audio_level_observer).
-    LocalAudioLevel {
-        audio_level: f64,
-    },
+    LocalAudioLevel { audio_level: f64 },
+    /// A connection to Daily's servers was interrupted or came back.
     NetworkConnectionStatusUpdated(NetworkConnectionStatus),
+    /// The network quality crossed a threshold.
     #[serde(rename = "network-quality-change")]
     NetworkQualityChanged {
         threshold: NetworkThreshold,
         /// From 0 (worst) to 100 (best).
         quality: u32,
     },
+    /// New network stats, regularly while in a call. See
+    /// [`network_stats()`](crate::CallClient::network_stats).
     NetworkStatsUpdated(NetworkStats),
+    /// The number of participants changed.
     ParticipantCountsUpdated(ParticipantCounts),
-    ParticipantJoined {
-        participant: Participant,
-    },
+    /// A remote participant joined. There's no event for this client: see
+    /// the result of [`join()`](crate::CallClient::join).
+    ParticipantJoined { participant: Participant },
+    /// A remote participant left.
     ParticipantLeft {
         participant: LeftParticipant,
         #[serde(rename = "leftReason")]
         reason: ParticipantLeftReason,
     },
-    ParticipantUpdated {
-        participant: Participant,
-    },
+    /// A participant, remote or this client, changed: e.g. their user name,
+    /// permissions, or the state of a track.
+    ParticipantUpdated { participant: Participant },
+    /// The publishing settings changed, e.g. after
+    /// [`update_publishing()`](crate::CallClient::update_publishing).
     PublishingUpdated {
+        /// All the publishing settings.
         publishing: PublishingSettings,
     },
+    /// A recording failed.
     RecordingError {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         stream_id: Option<String>,
         message: String,
     },
-    RecordingStarted {
-        status: RecordingStatus,
-    },
-    RecordingStopped {
-        stream_id: String,
-    },
+    /// A recording started, e.g. after
+    /// [`start_recording()`](crate::CallClient::start_recording).
+    RecordingStarted { status: RecordingStatus },
+    /// A recording stopped.
+    RecordingStopped { stream_id: String },
     /// The audio levels of remote participants, by session ID, from 0 to 1,
     /// after
     /// [`start_remote_participants_audio_level_observer()`](crate::CallClient::start_remote_participants_audio_level_observer).
     RemoteParticipantsAudioLevel {
         participants_audio_level: HashMap<String, f64>,
     },
+    /// The subscription profiles changed, e.g. after
+    /// [`update_subscription_profiles()`](crate::CallClient::update_subscription_profiles).
     SubscriptionProfilesUpdated {
+        /// All the profiles, by name.
         profiles: HashMap<String, SubscriptionMediaSettings>,
     },
+    /// The subscriptions changed, e.g. after
+    /// [`update_subscriptions()`](crate::CallClient::update_subscriptions).
     SubscriptionsUpdated {
         /// By participant session ID.
         subscriptions: HashMap<String, SubscriptionSettings>,
     },
-    TranscriptionError {
-        message: String,
-    },
+    /// The transcription failed.
+    TranscriptionError { message: String },
+    /// Text transcribed from a participant.
     TranscriptionMessage(TranscriptionMessage),
-    TranscriptionStarted {
-        status: TranscriptionStatus,
-    },
+    /// The transcription started, e.g. after
+    /// [`start_transcription()`](crate::CallClient::start_transcription).
+    TranscriptionStarted { status: TranscriptionStatus },
+    /// The transcription stopped.
     TranscriptionStopped {
         /// Who stopped the transcription, unless it stopped because of an
         /// error.
@@ -164,9 +194,9 @@ pub enum Event {
         #[serde(default)]
         stopped_by_error: bool,
     },
-    TranscriptionUpdated {
-        update: TranscriptionUpdated,
-    },
+    /// The transcribed participants changed, e.g. after
+    /// [`update_transcription()`](crate::CallClient::update_transcription).
+    TranscriptionUpdated { update: TranscriptionUpdated },
     /// An event this version doesn't know, or can't read, with its JSON
     /// (without `action`).
     #[serde(skip)]
@@ -180,6 +210,7 @@ pub enum Event {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct CallStateError {
+    /// What went wrong, from Daily Core.
     pub message: String,
 }
 

@@ -81,18 +81,22 @@ impl VirtualCameraDevice {
         })
     }
 
+    /// The name to select the camera with.
     pub fn name(&self) -> &str {
         &self.name
     }
 
+    /// The frame width, in pixels.
     pub fn width(&self) -> u32 {
         self.width
     }
 
+    /// The frame height, in pixels.
     pub fn height(&self) -> u32 {
         self.height
     }
 
+    /// The pixel format of the frames.
     pub fn color_format(&self) -> ColorFormat {
         self.color_format
     }
@@ -164,14 +168,17 @@ impl VirtualMicrophoneDevice {
         })
     }
 
+    /// The name to select the microphone with.
     pub fn name(&self) -> &str {
         &self.name
     }
 
+    /// The sample rate, in Hz.
     pub fn sample_rate(&self) -> u32 {
         self.sample_rate
     }
 
+    /// The number of interleaved channels.
     pub fn channels(&self) -> u8 {
         self.channels
     }
@@ -248,14 +255,17 @@ impl VirtualSpeakerDevice {
         })
     }
 
+    /// The speaker's name.
     pub fn name(&self) -> &str {
         &self.name
     }
 
+    /// The sample rate, in Hz.
     pub fn sample_rate(&self) -> u32 {
         self.sample_rate
     }
 
+    /// The number of interleaved channels.
     pub fn channels(&self) -> u8 {
         self.channels
     }
@@ -392,14 +402,17 @@ impl Vad {
         })
     }
 
+    /// How often, in milliseconds, the VAD forgets what it heard.
     pub fn reset_period_ms(&self) -> u32 {
         self.reset_period_ms
     }
 
+    /// The sample rate, in Hz.
     pub fn sample_rate(&self) -> u32 {
         self.sample_rate
     }
 
+    /// The number of interleaved channels.
     pub fn channels(&self) -> u8 {
         self.channels
     }

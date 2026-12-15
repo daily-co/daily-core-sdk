@@ -13,6 +13,7 @@ pub struct NetworkStats {
     pub stats: NetworkDetailedStats,
 }
 
+/// How good the network is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
@@ -25,6 +26,7 @@ pub enum NetworkThreshold {
     Unknown,
 }
 
+/// Detailed network stats.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
@@ -72,6 +74,7 @@ pub struct NetworkConnectionStatus {
     pub event: NetworkConnectionEvent,
 }
 
+/// A connection to Daily's servers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 #[non_exhaustive]
@@ -84,6 +87,7 @@ pub enum NetworkConnection {
     Unknown,
 }
 
+/// What happened to a connection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 #[non_exhaustive]

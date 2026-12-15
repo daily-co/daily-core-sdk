@@ -128,10 +128,12 @@ impl<'a> AudioFrame<'a> {
         self.samples
     }
 
+    /// The sample rate, in Hz.
     pub fn sample_rate(&self) -> u32 {
         self.sample_rate
     }
 
+    /// The number of interleaved channels.
     pub fn channels(&self) -> usize {
         self.channels
     }
@@ -167,10 +169,12 @@ impl<'a> VideoFrame<'a> {
         self.buffer
     }
 
+    /// The frame width, in pixels.
     pub fn width(&self) -> u32 {
         self.width
     }
 
+    /// The frame height, in pixels.
     pub fn height(&self) -> u32 {
         self.height
     }
@@ -568,6 +572,7 @@ unsafe impl Send for CustomAudioTrack {}
 unsafe impl Sync for CustomAudioTrack {}
 
 impl CustomAudioTrack {
+    /// Creates a track that sends what's written to `source`.
     pub fn new(source: &CustomAudioSource) -> Self {
         let ptr = unsafe { sys::daily_core_context_create_custom_audio_track(source.ptr.as_ptr()) };
         Self {
@@ -610,6 +615,7 @@ unsafe impl Send for CustomVideoSource {}
 unsafe impl Sync for CustomVideoSource {}
 
 impl CustomVideoSource {
+    /// Creates a video source.
     pub fn new() -> Self {
         ensure_initialized();
         let ptr = unsafe { sys::daily_core_context_create_custom_video_source() };
@@ -661,6 +667,7 @@ unsafe impl Send for CustomVideoTrack {}
 unsafe impl Sync for CustomVideoTrack {}
 
 impl CustomVideoTrack {
+    /// Creates a track that sends what's written to `source`.
     pub fn new(source: &CustomVideoSource) -> Self {
         let ptr = unsafe { sys::daily_core_context_create_custom_video_track(source.ptr.as_ptr()) };
         Self {

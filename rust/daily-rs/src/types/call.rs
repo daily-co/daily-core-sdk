@@ -91,6 +91,7 @@ pub struct StreamingEndpoint {
     pub config: u32,
 }
 
+/// The kind of a [`StreamingEndpoint`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]

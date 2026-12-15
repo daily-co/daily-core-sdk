@@ -25,6 +25,7 @@ setters!(StreamingSettings {
     with_layout(layout: StreamingLayout),
 });
 
+/// The video of a recording or live stream.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StreamingVideoSettings {
@@ -50,6 +51,7 @@ setters!(StreamingVideoSettings {
     with_bitrate(bitrate: u32),
 });
 
+/// The audio of a recording or live stream.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StreamingAudioSettings {
@@ -97,6 +99,7 @@ pub enum StreamingLayout {
     },
 }
 
+/// How the portrait layout arranges participants.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum PortraitVariant {
@@ -138,6 +141,7 @@ setters!(RecordingProperties {
     with_force_new(force_new: bool),
 });
 
+/// A recording that started.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
@@ -176,6 +180,7 @@ setters!(LiveStreamProperties {
 });
 
 impl LiveStreamProperties {
+    /// Live streams to `endpoints`.
     pub fn new(endpoints: LiveStreamEndpoints) -> Self {
         Self {
             endpoints,
@@ -203,6 +208,7 @@ pub enum LiveStreamEndpoints {
     },
 }
 
+/// A live stream that started.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
@@ -214,6 +220,7 @@ pub struct LiveStreamStatus {
     pub layout: Option<StreamingLayout>,
 }
 
+/// A change to a live stream's state.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
@@ -222,6 +229,7 @@ pub struct LiveStreamUpdate {
     pub state: LiveStreamState,
 }
 
+/// The state of a live stream.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 #[non_exhaustive]
@@ -308,6 +316,7 @@ pub enum TranscriptionEndpointing {
     Milliseconds(u32),
 }
 
+/// A transcription that started.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
@@ -326,6 +335,7 @@ pub struct TranscriptionStatus {
     pub started_by: Option<String>,
 }
 
+/// A change to who's transcribed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
@@ -339,6 +349,7 @@ pub struct TranscriptionUpdated {
     pub updated_by: Option<String>,
 }
 
+/// Text transcribed from a participant.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]

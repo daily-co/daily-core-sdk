@@ -63,15 +63,18 @@ setters!(DialoutSettings {
 });
 
 impl DialoutSettings {
+    /// Calls a phone number, e.g. `"+15551234567"`.
     pub fn phone_number(phone_number: impl Into<String>) -> Self {
         Self::default().with_phone_number(phone_number)
     }
 
+    /// Calls a SIP URI, e.g. `"sip:user@example.com"`.
     pub fn sip_uri(sip_uri: impl Into<String>) -> Self {
         Self::default().with_sip_uri(sip_uri)
     }
 }
 
+/// The codecs a dial-out may use.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DialoutCodecs {
@@ -86,6 +89,7 @@ setters!(DialoutCodecs {
     with_video(video: Vec<SipVideoCodec>),
 });
 
+/// An audio codec for SIP.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "UPPERCASE")]
 pub enum SipAudioCodec {
@@ -95,6 +99,7 @@ pub enum SipAudioCodec {
     Pcma,
 }
 
+/// A video codec for SIP.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "UPPERCASE")]
 pub enum SipVideoCodec {
@@ -102,6 +107,7 @@ pub enum SipVideoCodec {
     Vp8,
 }
 
+/// What a dial-out participant can receive.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DialoutPermissions {
@@ -214,6 +220,7 @@ setters!(SendDtmfSettings {
 });
 
 impl SendDtmfSettings {
+    /// Sends `tones` to the dial-out participant with `session_id`.
     pub fn new(session_id: impl Into<String>, tones: impl Into<String>) -> Self {
         Self {
             session_id: session_id.into(),
@@ -224,6 +231,7 @@ impl SendDtmfSettings {
     }
 }
 
+/// How DTMF tones are sent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 #[non_exhaustive]
@@ -269,6 +277,7 @@ setters!(SipCallTransferSettings {
 });
 
 impl SipCallTransferSettings {
+    /// Transfers the call with `session_id` to `to_endpoint`.
     pub fn new(session_id: impl Into<String>, to_endpoint: impl Into<String>) -> Self {
         Self {
             session_id: session_id.into(),
@@ -301,6 +310,7 @@ setters!(StopDialinSettings {
 });
 
 impl StopDialinSettings {
+    /// Stops the dial-in with `session_id`.
     pub fn new(session_id: impl Into<String>) -> Self {
         Self {
             session_id: session_id.into(),
@@ -310,6 +320,7 @@ impl StopDialinSettings {
     }
 }
 
+/// What [`stop_dialin()`](crate::CallClient::stop_dialin) ends.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum StopDialinScope {
@@ -357,6 +368,7 @@ pub struct DialinReady {
     pub provider: Option<String>,
 }
 
+/// A dial-in call ended.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
@@ -380,6 +392,7 @@ pub struct DialinStopped {
     pub sip_bye_headers: Option<HashMap<String, Value>>,
 }
 
+/// A dial-in failed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
@@ -402,6 +415,7 @@ pub struct DialinError {
     pub sip_call_id: Option<String>,
 }
 
+/// Details of a dial-in error.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
@@ -414,6 +428,7 @@ pub struct DialinErrorDetails {
     pub sip_reason_phrase: Option<String>,
 }
 
+/// A dial-in call had a problem, but goes on.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
@@ -458,6 +473,7 @@ pub struct Dialout {
     pub sip_call_id: Option<String>,
 }
 
+/// A dial-out call ended.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
@@ -487,6 +503,7 @@ pub struct DialoutStopped {
     pub sip_bye_headers: Option<HashMap<String, Value>>,
 }
 
+/// A dial-out failed.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
@@ -504,6 +521,7 @@ pub struct DialoutError {
     pub sip_call_id: Option<String>,
 }
 
+/// Details of a dial-out error.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
@@ -518,6 +536,7 @@ pub struct DialoutErrorDetails {
     pub sip_reason_phrase: Option<String>,
 }
 
+/// A dial-out call had a problem, but goes on.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]

@@ -68,6 +68,8 @@ setters!(VideoSubscription {
 });
 
 impl VideoSubscription {
+    /// A subscription in `state`, e.g.
+    /// [`SubscriptionState::Subscribed`].
     pub fn new(state: SubscriptionState) -> Self {
         Self {
             subscription_state: Some(state),
@@ -93,6 +95,7 @@ impl From<SubscriptionState> for VideoSubscription {
     }
 }
 
+/// How a video track is received.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VideoReceiveSettings {
@@ -118,6 +121,8 @@ setters!(AudioSubscription {
 });
 
 impl AudioSubscription {
+    /// A subscription in `state`, e.g.
+    /// [`SubscriptionState::Subscribed`].
     pub fn new(state: SubscriptionState) -> Self {
         Self {
             subscription_state: Some(state),
