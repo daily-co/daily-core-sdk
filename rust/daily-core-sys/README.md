@@ -46,15 +46,21 @@ Windows) folder of the `DEP_DAILY_CORE_ROOT` environment variable.
 
 ## Updating to a new SDK release
 
-After the release is published, from a checkout of its headers:
+When a release is published, the `rust-release` workflow runs `update-sdk.sh`,
+tests the crates and opens a pull request. Bump the daily-rs version in that
+pull request, since a new daily-core-sys is a breaking change for it. After
+it's merged, publish daily-core-sys and then daily-rs.
+
+To run the update by hand, after the release is published and from a checkout
+of its headers:
 
 ```bash
 rust/daily-core-sys/update-sdk.sh 0.28.0
 ```
 
-It regenerates `src/bindings.rs` (it needs `cargo install bindgen-cli`), and
-sets the crate version, the SDK version and the archive checksums (from the
-release, with `gh`).
+It regenerates `src/bindings.rs` (it needs `cargo install bindgen-cli`), sets
+the crate version, the SDK version and the archive checksums (from the
+release, with `gh`), and makes daily-rs depend on the new version.
 
 ## License
 

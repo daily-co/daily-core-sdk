@@ -1,0 +1,83 @@
+name: rust-release
+
+# When an SDK release is published, updates daily-core-sys to it with
+# update-sdk.sh (bindings, versions and archive checksums), tests the crates
+# and opens a pull request. Publishing to crates.io stays manual, after the
+# pull request is merged.
+
+on:
+  release:
+    types:
+      - published
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Released SDK version, e.g. 0.28.0
+        required: true
+
+permissions:
+  contents: write
+  pull-requests: write
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  update:
+    name: Update daily-core-sys
+    runs-on: ubuntu-24.04
+    env:
+      VERSION: ${{ inputs.version || github.event.release.tag_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Version
+        run: echo "VERSION=${VERSION#v}" >> "$GITHUB_ENV"
+
+      # The release's headers, which update-sdk.sh checks are this version.
+      - uses: actions/checkout@v7
+        with:
+          ref: v${{ env.VERSION }}
+
+      - name: Install Rust and bindgen
+        run: |
+          rustup update stable && rustup default stable && rustup component add clippy
+          sudo apt-get install -y libclang-dev
+          cargo install bindgen-cli --version 0.73.2 --locked
+
+      - name: Update daily-core-sys
+        run: rust/daily-core-sys/update-sdk.sh "$VERSION"
+
+      # The download checks the new checksums. Pull requests opened with the
+      # workflow token don't run the rust workflow, so the tests run here.
+      - name: Test
+        working-directory: rust
+        run: |
+          cargo clippy --all-targets -- -D warnings
+          cargo test -- --include-ignored
+
+      - name: Open a pull request
+        run: |
+          branch="rust/daily-core-sys-$VERSION"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git commit -am "daily-core-sys: update to SDK $VERSION"
+          git push --force origin "$branch"
+          if [ -n "$(gh pr list --head "$branch" --state open --json number -q '.[].number')" ]; then
+            echo "The pull request for $branch is already open."
+            exit 0
+          fi
+          gh pr create --base "${{ github.event.repository.default_branch }}" --head "$branch" \
+            --title "daily-core-sys: update to SDK $VERSION" --body-file - <<EOF
+          Updates daily-core-sys to the [v$VERSION release](https://github.com/$GITHUB_REPOSITORY/releases/tag/v$VERSION) with \`update-sdk.sh\`: the bindings, the crate version, the SDK version and the archive checksums, and the daily-rs dependency.
+
+          The crates build and pass their tests on Linux. Pull requests opened by a workflow don't run the other workflows: close and reopen this one to run them.
+
+          Before merging:
+
+          - [ ] Bump the daily-rs version: a new daily-core-sys is a breaking change for it.
+          - [ ] Update daily-rs for the API changes in this release, if any.
+
+          After merging, publish daily-core-sys and then daily-rs to crates.io.
+          EOF
