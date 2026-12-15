@@ -5,8 +5,8 @@ use serde_json::{Map, Value};
 
 /// The settings to join a call with.
 ///
-/// Fields left `None` keep their defaults. Build settings with
-/// `..Default::default()`, so that new fields don't break your code.
+/// Fields left `None` keep their defaults. Build settings from `default()`
+/// with the `with_*` setters.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ClientSettings {
@@ -18,6 +18,12 @@ pub struct ClientSettings {
     pub connection: Option<ConnectionSettings>,
 }
 
+setters!(ClientSettings {
+    with_inputs(inputs: InputSettings),
+    with_publishing(publishing: PublishingSettings),
+    with_connection(connection: ConnectionSettings),
+});
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ConnectionSettings {
@@ -27,6 +33,10 @@ pub struct ConnectionSettings {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub initial_receive_bitrate: Option<u32>,
 }
+
+setters!(ConnectionSettings {
+    with_initial_receive_bitrate(initial_receive_bitrate: u32),
+});
 
 // Inputs
 
@@ -56,6 +66,15 @@ pub struct InputSettings {
     pub custom_audio: Option<HashMap<String, CustomTrackInput>>,
 }
 
+setters!(InputSettings {
+    with_camera(camera: CameraInput),
+    with_microphone(microphone: MicrophoneInput),
+    with_screen_video(screen_video: CustomTrackInput),
+    with_screen_audio(screen_audio: CustomTrackInput),
+    with_custom_video(custom_video: HashMap<String, CustomTrackInput>),
+    with_custom_audio(custom_audio: HashMap<String, CustomTrackInput>),
+});
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CameraInput {
@@ -64,6 +83,11 @@ pub struct CameraInput {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub settings: Option<CameraSettings>,
 }
+
+setters!(CameraInput {
+    with_is_enabled(is_enabled: bool),
+    with_settings(settings: CameraSettings),
+});
 
 impl CameraInput {
     /// Turns the camera on or off.
@@ -77,25 +101,14 @@ impl CameraInput {
     /// Sends a custom video track as the camera, e.g. a
     /// [`CustomVideoTrack`](crate::CustomVideoTrack).
     pub fn custom_track(track_id: impl Into<String>) -> Self {
-        Self {
-            is_enabled: Some(true),
-            settings: Some(CameraSettings {
-                custom_track: Some(CustomTrack::new(track_id)),
-                ..Default::default()
-            }),
-        }
+        Self::enabled(true)
+            .with_settings(CameraSettings::default().with_custom_track(CustomTrack::new(track_id)))
     }
 
     /// Sends a camera device, e.g. a
     /// [`VirtualCameraDevice`](crate::VirtualCameraDevice), as the camera.
     pub fn device(device_id: impl Into<String>) -> Self {
-        Self {
-            is_enabled: Some(true),
-            settings: Some(CameraSettings {
-                device_id: Some(device_id.into()),
-                ..Default::default()
-            }),
-        }
+        Self::enabled(true).with_settings(CameraSettings::default().with_device_id(device_id))
     }
 }
 
@@ -128,6 +141,19 @@ pub struct CameraSettings {
     pub custom_track: Option<CustomTrack>,
 }
 
+setters!(CameraSettings {
+    with_device_id(device_id: impl Into<String>),
+    with_width(width: u32),
+    with_height(height: u32),
+    with_frame_rate(frame_rate: u32),
+    with_facing_mode(facing_mode: FacingMode),
+    with_custom_constraints(custom_constraints: Map<String, Value>),
+    with_torch(torch: bool),
+    with_zoom(zoom: f64),
+    with_processor(processor: VideoProcessor),
+    with_custom_track(custom_track: CustomTrack),
+});
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum FacingMode {
@@ -155,6 +181,11 @@ pub struct MicrophoneInput {
     pub settings: Option<MicrophoneSettings>,
 }
 
+setters!(MicrophoneInput {
+    with_is_enabled(is_enabled: bool),
+    with_settings(settings: MicrophoneSettings),
+});
+
 impl MicrophoneInput {
     /// Turns the microphone on or off.
     pub fn enabled(is_enabled: bool) -> Self {
@@ -167,26 +198,16 @@ impl MicrophoneInput {
     /// Sends a custom audio track as the microphone, e.g. a
     /// [`CustomAudioTrack`](crate::CustomAudioTrack).
     pub fn custom_track(track_id: impl Into<String>) -> Self {
-        Self {
-            is_enabled: Some(true),
-            settings: Some(MicrophoneSettings {
-                custom_track: Some(CustomTrack::new(track_id)),
-                ..Default::default()
-            }),
-        }
+        Self::enabled(true).with_settings(
+            MicrophoneSettings::default().with_custom_track(CustomTrack::new(track_id)),
+        )
     }
 
     /// Sends a microphone device, e.g. a
     /// [`VirtualMicrophoneDevice`](crate::VirtualMicrophoneDevice), as the
     /// microphone.
     pub fn device(device_id: impl Into<String>) -> Self {
-        Self {
-            is_enabled: Some(true),
-            settings: Some(MicrophoneSettings {
-                device_id: Some(device_id.into()),
-                ..Default::default()
-            }),
-        }
+        Self::enabled(true).with_settings(MicrophoneSettings::default().with_device_id(device_id))
     }
 }
 
@@ -205,6 +226,12 @@ pub struct MicrophoneSettings {
     pub custom_track: Option<CustomTrack>,
 }
 
+setters!(MicrophoneSettings {
+    with_device_id(device_id: impl Into<String>),
+    with_custom_constraints(custom_constraints: Map<String, Value>),
+    with_custom_track(custom_track: CustomTrack),
+});
+
 /// An input that can only be a custom track: screen video and audio, and
 /// custom tracks.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -215,6 +242,11 @@ pub struct CustomTrackInput {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub settings: Option<CustomTrackSettings>,
 }
+
+setters!(CustomTrackInput {
+    with_is_enabled(is_enabled: bool),
+    with_settings(settings: CustomTrackSettings),
+});
 
 impl CustomTrackInput {
     /// Sends a custom track.
@@ -234,6 +266,10 @@ pub struct CustomTrackSettings {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub custom_track: Option<CustomTrack>,
 }
+
+setters!(CustomTrackSettings {
+    with_custom_track(custom_track: CustomTrack),
+});
 
 /// A custom track, by ID.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -270,6 +306,14 @@ pub struct PublishingSettings {
     pub custom_audio: Option<HashMap<String, AudioPublishing>>,
 }
 
+setters!(PublishingSettings {
+    with_camera(camera: VideoPublishing),
+    with_microphone(microphone: AudioPublishing),
+    with_screen_video(screen_video: VideoPublishing),
+    with_custom_video(custom_video: HashMap<String, VideoPublishing>),
+    with_custom_audio(custom_audio: HashMap<String, AudioPublishing>),
+});
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VideoPublishing {
@@ -278,6 +322,11 @@ pub struct VideoPublishing {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub send_settings: Option<VideoSendSettings>,
 }
+
+setters!(VideoPublishing {
+    with_is_publishing(is_publishing: bool),
+    with_send_settings(send_settings: VideoSendSettings),
+});
 
 impl VideoPublishing {
     /// Starts or stops sending.
@@ -316,6 +365,15 @@ pub struct VideoSendSettings {
     )]
     pub adaptive_layer_max_bitrate: Option<Option<u32>>,
 }
+
+setters!(VideoSendSettings {
+    with_max_quality(max_quality: VideoQuality),
+    with_preferred_codec(preferred_codec: VideoCodec),
+    with_encodings(encodings: VideoEncodings),
+    with_allow_adaptive_layers(allow_adaptive_layers: bool),
+    with_start_bitrate(start_bitrate: u32),
+    with_adaptive_layer_max_bitrate(adaptive_layer_max_bitrate: Option<u32>),
+});
 
 /// A video quality layer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -397,6 +455,16 @@ pub struct EncodingParameters {
     pub network_priority: Option<EncodingPriority>,
 }
 
+setters!(EncodingParameters {
+    with_active(active: bool),
+    with_max_bitrate(max_bitrate: u32),
+    with_max_framerate(max_framerate: f32),
+    with_scale_resolution_down_by(scale_resolution_down_by: f32),
+    with_scalability_mode(scalability_mode: impl Into<String>),
+    with_priority(priority: EncodingPriority),
+    with_network_priority(network_priority: EncodingPriority),
+});
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum EncodingPriority {
@@ -414,6 +482,11 @@ pub struct AudioPublishing {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub send_settings: Option<AudioSendSettings>,
 }
+
+setters!(AudioPublishing {
+    with_is_publishing(is_publishing: bool),
+    with_send_settings(send_settings: AudioSendSettings),
+});
 
 impl AudioPublishing {
     /// Starts or stops sending.
@@ -510,6 +583,11 @@ pub struct IceConfig {
     pub ice_servers: Vec<IceServer>,
 }
 
+setters!(IceConfig {
+    with_placement(placement: IcePlacement),
+    with_ice_servers(ice_servers = Vec<IceServer>),
+});
+
 /// Where the ICE servers go, relative to Daily's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -531,6 +609,12 @@ pub struct IceServer {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub credential: Option<String>,
 }
+
+setters!(IceServer {
+    with_urls(urls = Vec<String>),
+    with_username(username: impl Into<String>),
+    with_credential(credential: impl Into<String>),
+});
 
 // Devices
 

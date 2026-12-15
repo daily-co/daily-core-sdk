@@ -170,6 +170,13 @@ pub struct PermissionsUpdate {
     pub can_admin: Option<Vec<CanAdmin>>,
 }
 
+setters!(PermissionsUpdate {
+    with_has_presence(has_presence: bool),
+    with_can_send(can_send: Vec<CanSend>),
+    with_can_receive(can_receive: CanReceiveUpdate),
+    with_can_admin(can_admin: Vec<CanAdmin>),
+});
+
 /// The kinds of tracks a participant may send.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -215,6 +222,12 @@ pub struct CanReceiveUpdate {
     pub by_participant_id: Option<HashMap<String, CanReceiveMedia>>,
 }
 
+setters!(CanReceiveUpdate {
+    with_base(base: CanReceiveMedia),
+    with_by_user_id(by_user_id: HashMap<String, CanReceiveMedia>),
+    with_by_participant_id(by_participant_id: HashMap<String, CanReceiveMedia>),
+});
+
 /// Which kinds of tracks may be received. Custom tracks are by name, where
 /// `"*"` is every custom track.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -233,6 +246,15 @@ pub struct CanReceiveMedia {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub custom_audio: Option<HashMap<String, bool>>,
 }
+
+setters!(CanReceiveMedia {
+    with_camera(camera: bool),
+    with_microphone(microphone: bool),
+    with_screen_video(screen_video: bool),
+    with_screen_audio(screen_audio: bool),
+    with_custom_video(custom_video: HashMap<String, bool>),
+    with_custom_audio(custom_audio: HashMap<String, bool>),
+});
 
 impl CanReceiveMedia {
     /// Every track, or none.
@@ -261,6 +283,11 @@ pub struct RemoteParticipantUpdate {
     pub inputs_enabled: Option<InputsEnabledUpdate>,
 }
 
+setters!(RemoteParticipantUpdate {
+    with_permissions(permissions: PermissionsUpdate),
+    with_inputs_enabled(inputs_enabled: InputsEnabledUpdate),
+});
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InputsEnabledUpdate {
@@ -271,3 +298,9 @@ pub struct InputsEnabledUpdate {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub screen_share: Option<bool>,
 }
+
+setters!(InputsEnabledUpdate {
+    with_camera(camera: bool),
+    with_microphone(microphone: bool),
+    with_screen_share(screen_share: bool),
+});

@@ -46,19 +46,29 @@ pub struct DialoutSettings {
     pub provider: Option<String>,
 }
 
+setters!(DialoutSettings {
+    with_phone_number(phone_number: impl Into<String>),
+    with_sip_uri(sip_uri: impl Into<String>),
+    with_display_name(display_name: impl Into<String>),
+    with_user_id(user_id: impl Into<String>),
+    with_caller_id(caller_id: impl Into<String>),
+    with_caller_name(caller_name: impl Into<String>),
+    with_video(video: bool),
+    with_video_settings(video_settings: SipVideoSettings),
+    with_codecs(codecs: DialoutCodecs),
+    with_permissions(permissions: DialoutPermissions),
+    with_extension(extension: impl Into<String>),
+    with_wait_before_extension_dial_sec(wait_before_extension_dial_sec: u32),
+    with_provider(provider: impl Into<String>),
+});
+
 impl DialoutSettings {
     pub fn phone_number(phone_number: impl Into<String>) -> Self {
-        Self {
-            phone_number: Some(phone_number.into()),
-            ..Default::default()
-        }
+        Self::default().with_phone_number(phone_number)
     }
 
     pub fn sip_uri(sip_uri: impl Into<String>) -> Self {
-        Self {
-            sip_uri: Some(sip_uri.into()),
-            ..Default::default()
-        }
+        Self::default().with_sip_uri(sip_uri)
     }
 }
 
@@ -70,6 +80,11 @@ pub struct DialoutCodecs {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub video: Option<Vec<SipVideoCodec>>,
 }
+
+setters!(DialoutCodecs {
+    with_audio(audio: Vec<SipAudioCodec>),
+    with_video(video: Vec<SipVideoCodec>),
+});
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "UPPERCASE")]
@@ -94,6 +109,10 @@ pub struct DialoutPermissions {
     pub can_receive: Option<CanReceiveUpdate>,
 }
 
+setters!(DialoutPermissions {
+    with_can_receive(can_receive: CanReceiveUpdate),
+});
+
 /// The video sent to a SIP participant.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -109,6 +128,14 @@ pub struct SipVideoSettings {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub layout: Option<SipVideoLayout>,
 }
+
+setters!(SipVideoSettings {
+    with_width(width: u32),
+    with_height(height: u32),
+    with_fps(fps: u32),
+    with_video_bitrate(video_bitrate: u32),
+    with_layout(layout: SipVideoLayout),
+});
 
 /// What a SIP participant sees and hears. Participants are a user ID or a
 /// session ID.
@@ -160,6 +187,11 @@ pub struct SipLayoutParticipants {
     pub audio: Option<Vec<String>>,
 }
 
+setters!(SipLayoutParticipants {
+    with_video(video: Vec<String>),
+    with_audio(audio: Vec<String>),
+});
+
 /// For [`send_dtmf()`](crate::CallClient::send_dtmf).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -173,6 +205,13 @@ pub struct SendDtmfSettings {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub digit_duration_ms: Option<u32>,
 }
+
+setters!(SendDtmfSettings {
+    session_id,
+    tones,
+    with_method(method: DtmfMethod),
+    with_digit_duration_ms(digit_duration_ms: u32),
+});
 
 impl SendDtmfSettings {
     pub fn new(session_id: impl Into<String>, tones: impl Into<String>) -> Self {
@@ -219,6 +258,16 @@ pub struct SipCallTransferSettings {
     pub sip_headers: Option<SipHeaders>,
 }
 
+setters!(SipCallTransferSettings {
+    session_id,
+    to_endpoint,
+    with_caller_id(caller_id: impl Into<String>),
+    with_caller_name(caller_name: impl Into<String>),
+    with_extension(extension: impl Into<String>),
+    with_wait_before_extension_dial_sec(wait_before_extension_dial_sec: u32),
+    with_sip_headers(sip_headers: SipHeaders),
+});
+
 impl SipCallTransferSettings {
     pub fn new(session_id: impl Into<String>, to_endpoint: impl Into<String>) -> Self {
         Self {
@@ -244,6 +293,12 @@ pub struct StopDialinSettings {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sip_headers: Option<SipHeaders>,
 }
+
+setters!(StopDialinSettings {
+    session_id,
+    with_scope(scope: StopDialinScope),
+    with_sip_headers(sip_headers: SipHeaders),
+});
 
 impl StopDialinSettings {
     pub fn new(session_id: impl Into<String>) -> Self {

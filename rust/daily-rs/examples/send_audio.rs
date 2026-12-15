@@ -27,14 +27,11 @@ async fn main() -> daily::Result<()> {
 
     let (client, _events) = CallClient::new()?;
 
-    let settings = ClientSettings {
-        inputs: Some(InputSettings {
-            camera: Some(CameraInput::enabled(false)),
-            microphone: Some(MicrophoneInput::custom_track(track.id())),
-            ..Default::default()
-        }),
-        ..Default::default()
-    };
+    let settings = ClientSettings::default().with_inputs(
+        InputSettings::default()
+            .with_camera(CameraInput::enabled(false))
+            .with_microphone(MicrophoneInput::custom_track(track.id())),
+    );
     client.join(&url, token.as_deref(), Some(&settings)).await?;
     println!("Joined {url}, sending a tone. Press Ctrl-C to leave.");
 

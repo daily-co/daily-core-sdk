@@ -16,9 +16,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use daily::types::{
-    CameraInput, ClientSettings, InputSettings, MicrophoneInput, SubscriptionMediaSettings,
-    SubscriptionSettings, SubscriptionState, VideoPublishing, VideoQuality, VideoSendSettings,
-    VideoSubscription,
+    CameraInput, ClientSettings, InputSettings, MicrophoneInput, PublishingSettings,
+    SubscriptionMediaSettings, SubscriptionSettings, SubscriptionState, VideoPublishing,
+    VideoQuality, VideoSendSettings, VideoSubscription,
 };
 use daily::{
     AudioSource, CallClient, CallState, ColorFormat, CustomAudioSource, CustomAudioTrack,
@@ -156,14 +156,11 @@ async fn two_clients_in_a_room() {
     // Join.
 
     alice.set_user_name("alice").await.unwrap();
-    let alice_settings = ClientSettings {
-        inputs: Some(InputSettings {
-            camera: Some(CameraInput::enabled(false)),
-            microphone: Some(MicrophoneInput::device("test-mic")),
-            ..Default::default()
-        }),
-        ..Default::default()
-    };
+    let alice_settings = ClientSettings::default().with_inputs(
+        InputSettings::default()
+            .with_camera(CameraInput::enabled(false))
+            .with_microphone(MicrophoneInput::device("test-mic")),
+    );
     let joined = alice
         .join(&url, token, Some(&alice_settings))
         .await
@@ -172,14 +169,11 @@ async fn two_clients_in_a_room() {
     assert_eq!(alice.call_state(), Ok(CallState::Joined));
 
     bob.set_user_name("bob").await.unwrap();
-    let bob_settings = ClientSettings {
-        inputs: Some(InputSettings {
-            camera: Some(CameraInput::custom_track(video_track.id())),
-            microphone: Some(MicrophoneInput::custom_track(audio_track.id())),
-            ..Default::default()
-        }),
-        ..Default::default()
-    };
+    let bob_settings = ClientSettings::default().with_inputs(
+        InputSettings::default()
+            .with_camera(CameraInput::custom_track(video_track.id()))
+            .with_microphone(MicrophoneInput::custom_track(audio_track.id())),
+    );
     let joined = bob.join(&url, token, Some(&bob_settings)).await.unwrap();
     let bob_id = joined.participants["local"].id.clone();
     let alice_id = alice.participants().unwrap()["local"].id.clone();
@@ -332,10 +326,7 @@ async fn two_clients_in_a_room() {
     // Settings.
 
     alice
-        .update_inputs(&InputSettings {
-            microphone: Some(MicrophoneInput::enabled(false)),
-            ..Default::default()
-        })
+        .update_inputs(&InputSettings::default().with_microphone(MicrophoneInput::enabled(false)))
         .await
         .unwrap();
     let inputs = wait_for(&mut alice_events, |event| match event {
@@ -349,16 +340,13 @@ async fn two_clients_in_a_room() {
         Some(false)
     );
 
-    bob.update_publishing(&daily::types::PublishingSettings {
-        camera: Some(VideoPublishing {
-            send_settings: Some(VideoSendSettings {
-                max_quality: Some(VideoQuality::Low),
-                ..Default::default()
-            }),
-            ..Default::default()
-        }),
-        ..Default::default()
-    })
+    bob.update_publishing(
+        &PublishingSettings::default().with_camera(
+            VideoPublishing::default().with_send_settings(
+                VideoSendSettings::default().with_max_quality(VideoQuality::Low),
+            ),
+        ),
+    )
     .await
     .unwrap();
     let publishing = bob.publishing().unwrap();
@@ -374,13 +362,10 @@ async fn two_clients_in_a_room() {
 
     let by_participant = HashMap::from([(
         bob_id.clone(),
-        SubscriptionSettings {
-            profile: None,
-            media: Some(SubscriptionMediaSettings {
-                screen_video: Some(SubscriptionState::Unsubscribed.into()),
-                ..Default::default()
-            }),
-        },
+        SubscriptionSettings::default().with_media(
+            SubscriptionMediaSettings::default()
+                .with_screen_video(SubscriptionState::Unsubscribed.into()),
+        ),
     )]);
     alice
         .update_subscriptions(Some(&by_participant), None)
@@ -401,13 +386,10 @@ async fn two_clients_in_a_room() {
 
     let profiles = HashMap::from([(
         "small".to_string(),
-        SubscriptionMediaSettings {
-            camera: Some(VideoSubscription::with_max_quality(
-                SubscriptionState::Subscribed,
-                VideoQuality::Low,
-            )),
-            ..Default::default()
-        },
+        SubscriptionMediaSettings::default().with_camera(
+            VideoSubscription::new(SubscriptionState::Subscribed)
+                .with_max_quality(VideoQuality::Low),
+        ),
     )]);
     alice.update_subscription_profiles(&profiles).await.unwrap();
     assert!(alice.subscription_profiles().unwrap().contains_key("small"));

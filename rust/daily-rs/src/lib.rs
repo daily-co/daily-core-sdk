@@ -56,8 +56,8 @@
 //!
 //! Settings, participants and event payloads are in [`types`], with the same
 //! JSON fields as in [daily-js](https://docs.daily.co/reference/daily-js).
-//! Settings you send have every field optional: build them with
-//! `..Default::default()`.
+//! Settings you send have every field optional: build them from `default()`
+//! with the `with_*` setters.
 
 mod client;
 mod context;

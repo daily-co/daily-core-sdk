@@ -26,14 +26,11 @@ use daily::{AudioSource, CallClient, Event};
 async fn main() -> daily::Result<()> {
     let (client, mut events) = CallClient::new()?;
 
-    let settings = ClientSettings {
-        inputs: Some(InputSettings {
-            camera: Some(CameraInput::enabled(false)),
-            microphone: Some(MicrophoneInput::enabled(false)),
-            ..Default::default()
-        }),
-        ..Default::default()
-    };
+    let settings = ClientSettings::default().with_inputs(
+        InputSettings::default()
+            .with_camera(CameraInput::enabled(false))
+            .with_microphone(MicrophoneInput::enabled(false)),
+    );
     client.join("https://YOUR_DOMAIN.daily.co/ROOM", None, Some(&settings)).await?;
 
     while let Some(event) = events.recv().await {
@@ -73,7 +70,8 @@ cargo run --example send_audio -- https://YOUR_DOMAIN.daily.co/ROOM
   gives you the call's mixed audio. `Vad` detects speech.
 - **Settings and events**: typed, in `daily::types`, with the same fields as in
   [daily-js](https://docs.daily.co/reference/daily-js). Settings you send have
-  every field optional: build them with `..Default::default()`.
+  every field optional: build them from `default()` with the `with_*`
+  setters.
 
 ## Testing
 

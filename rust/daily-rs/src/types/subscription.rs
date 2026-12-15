@@ -16,6 +16,11 @@ pub struct SubscriptionSettings {
     pub media: Option<SubscriptionMediaSettings>,
 }
 
+setters!(SubscriptionSettings {
+    with_profile(profile: impl Into<String>),
+    with_media(media: SubscriptionMediaSettings),
+});
+
 /// Which of a participant's tracks to receive, and how.
 ///
 /// Fields left `None` don't change.
@@ -38,6 +43,15 @@ pub struct SubscriptionMediaSettings {
     pub custom_audio: Option<HashMap<String, AudioSubscription>>,
 }
 
+setters!(SubscriptionMediaSettings {
+    with_camera(camera: VideoSubscription),
+    with_microphone(microphone: AudioSubscription),
+    with_screen_video(screen_video: VideoSubscription),
+    with_screen_audio(screen_audio: AudioSubscription),
+    with_custom_video(custom_video: HashMap<String, VideoSubscription>),
+    with_custom_audio(custom_audio: HashMap<String, AudioSubscription>),
+});
+
 /// Whether to receive a video track, and at which quality.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -48,6 +62,11 @@ pub struct VideoSubscription {
     pub receive_settings: Option<VideoReceiveSettings>,
 }
 
+setters!(VideoSubscription {
+    with_subscription_state(subscription_state: SubscriptionState),
+    with_receive_settings(receive_settings: VideoReceiveSettings),
+});
+
 impl VideoSubscription {
     pub fn new(state: SubscriptionState) -> Self {
         Self {
@@ -56,14 +75,15 @@ impl VideoSubscription {
         }
     }
 
-    /// Receives the track, up to `max_quality`.
-    pub fn with_max_quality(state: SubscriptionState, max_quality: VideoQuality) -> Self {
-        Self {
-            subscription_state: Some(state),
-            receive_settings: Some(VideoReceiveSettings {
-                max_quality: Some(max_quality),
-            }),
-        }
+    /// Receives the track up to `max_quality`, e.g.
+    /// `VideoSubscription::new(SubscriptionState::Subscribed).with_max_quality(VideoQuality::Low)`.
+    pub fn with_max_quality(mut self, max_quality: VideoQuality) -> Self {
+        self.receive_settings = Some(
+            self.receive_settings
+                .unwrap_or_default()
+                .with_max_quality(max_quality),
+        );
+        self
     }
 }
 
@@ -81,6 +101,10 @@ pub struct VideoReceiveSettings {
     pub max_quality: Option<VideoQuality>,
 }
 
+setters!(VideoReceiveSettings {
+    with_max_quality(max_quality: VideoQuality),
+});
+
 /// Whether to receive an audio track.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -88,6 +112,10 @@ pub struct AudioSubscription {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subscription_state: Option<SubscriptionState>,
 }
+
+setters!(AudioSubscription {
+    with_subscription_state(subscription_state: SubscriptionState),
+});
 
 impl AudioSubscription {
     pub fn new(state: SubscriptionState) -> Self {

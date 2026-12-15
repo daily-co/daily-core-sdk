@@ -18,6 +18,13 @@ pub struct StreamingSettings {
     pub layout: Option<StreamingLayout>,
 }
 
+setters!(StreamingSettings {
+    with_video(video: StreamingVideoSettings),
+    with_audio(audio: StreamingAudioSettings),
+    with_max_duration(max_duration: u32),
+    with_layout(layout: StreamingLayout),
+});
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StreamingVideoSettings {
@@ -35,6 +42,14 @@ pub struct StreamingVideoSettings {
     pub bitrate: Option<u32>,
 }
 
+setters!(StreamingVideoSettings {
+    with_width(width: u32),
+    with_height(height: u32),
+    with_fps(fps: u32),
+    with_background_color(background_color: impl Into<String>),
+    with_bitrate(bitrate: u32),
+});
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StreamingAudioSettings {
@@ -42,6 +57,10 @@ pub struct StreamingAudioSettings {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bitrate: Option<u32>,
 }
+
+setters!(StreamingAudioSettings {
+    with_bitrate(bitrate: u32),
+});
 
 /// The layout of a recording or live stream. See
 /// [Daily's layout options](https://docs.daily.co/reference/daily-js/instance-methods/start-recording#control-cloud-recording-layouts).
@@ -93,6 +112,10 @@ pub struct StreamingUpdateSettings {
     pub layout: Option<StreamingLayout>,
 }
 
+setters!(StreamingUpdateSettings {
+    with_layout(layout: StreamingLayout),
+});
+
 // Recording
 
 /// For [`start_recording()`](crate::CallClient::start_recording).
@@ -108,6 +131,12 @@ pub struct RecordingProperties {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub force_new: Option<bool>,
 }
+
+setters!(RecordingProperties {
+    with_streaming_settings(streaming_settings: StreamingSettings),
+    with_instance_id(instance_id: impl Into<String>),
+    with_force_new(force_new: bool),
+});
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -138,6 +167,13 @@ pub struct LiveStreamProperties {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub force_new: Option<bool>,
 }
+
+setters!(LiveStreamProperties {
+    endpoints,
+    with_streaming_settings(streaming_settings: StreamingSettings),
+    with_stream_id(stream_id: impl Into<String>),
+    with_force_new(force_new: bool),
+});
 
 impl LiveStreamProperties {
     pub fn new(endpoints: LiveStreamEndpoints) -> Self {
@@ -239,6 +275,20 @@ pub struct TranscriptionSettings {
     )]
     pub instance_id: Option<String>,
 }
+
+setters!(TranscriptionSettings {
+    with_language(language: impl Into<String>),
+    with_model(model: impl Into<String>),
+    with_tier(tier: impl Into<String>),
+    with_profanity_filter(profanity_filter: bool),
+    with_redact(redact: TranscriptionRedact),
+    with_punctuate(punctuate: bool),
+    with_endpointing(endpointing: TranscriptionEndpointing),
+    with_extra(extra: Map<String, Value>),
+    with_include_raw_response(include_raw_response: bool),
+    with_participants(participants: Vec<String>),
+    with_instance_id(instance_id: impl Into<String>),
+});
 
 /// What to redact: see Deepgram's
 /// [redaction](https://developers.deepgram.com/docs/redaction).

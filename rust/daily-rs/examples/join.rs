@@ -21,14 +21,11 @@ async fn main() -> daily::Result<()> {
 
     client.set_user_name("daily-rs").await?;
 
-    let settings = ClientSettings {
-        inputs: Some(InputSettings {
-            camera: Some(CameraInput::enabled(false)),
-            microphone: Some(MicrophoneInput::enabled(false)),
-            ..Default::default()
-        }),
-        ..Default::default()
-    };
+    let settings = ClientSettings::default().with_inputs(
+        InputSettings::default()
+            .with_camera(CameraInput::enabled(false))
+            .with_microphone(MicrophoneInput::enabled(false)),
+    );
     client.join(&url, token.as_deref(), Some(&settings)).await?;
     println!("Joined {url}. Press Ctrl-C to leave.");
 
