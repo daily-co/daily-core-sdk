@@ -5,7 +5,7 @@
 //! cargo run --example join -- https://YOUR_DOMAIN.daily.co/ROOM [TOKEN]
 //! ```
 
-use daily::serde_json::json;
+use daily::types::{CameraInput, ClientSettings, InputSettings, MicrophoneInput};
 use daily::{AudioSource, CallClient, Event};
 
 #[tokio::main]
@@ -21,12 +21,14 @@ async fn main() -> daily::Result<()> {
 
     client.set_user_name("daily-rs").await?;
 
-    let settings = json!({
-        "inputs": {
-            "camera": false,
-            "microphone": false
-        }
-    });
+    let settings = ClientSettings {
+        inputs: Some(InputSettings {
+            camera: Some(CameraInput::enabled(false)),
+            microphone: Some(MicrophoneInput::enabled(false)),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
     client.join(&url, token.as_deref(), Some(&settings)).await?;
     println!("Joined {url}. Press Ctrl-C to leave.");
 
@@ -35,12 +37,11 @@ async fn main() -> daily::Result<()> {
             _ = tokio::signal::ctrl_c() => break,
             event = events.recv() => match event {
                 Some(Event::ParticipantJoined { participant }) => {
-                    let id = participant["id"].as_str().unwrap_or_default().to_string();
-                    println!("Participant joined: {id}");
-                    print_audio_level(&client, &id).await?;
+                    println!("Participant joined: {}", participant.id);
+                    print_audio_level(&client, &participant.id).await?;
                 }
                 Some(Event::ParticipantLeft { participant, reason }) => {
-                    println!("Participant left: {} ({reason})", participant["id"]);
+                    println!("Participant left: {} ({reason:?})", participant.id);
                 }
                 Some(Event::Error { message }) => eprintln!("Error: {message}"),
                 Some(event) => println!("{event:?}"),

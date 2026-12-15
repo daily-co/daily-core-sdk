@@ -1,267 +1,205 @@
+use std::collections::HashMap;
 use std::pin::Pin;
 use std::task::{Context, Poll};
 
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use tokio::sync::mpsc;
 
-/// The state of a call.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[non_exhaustive]
-pub enum CallState {
-    Initialized,
-    Joining,
-    Joined,
-    Leaving,
-    Left,
-}
-
-impl CallState {
-    fn from_str(state: &str) -> Option<Self> {
-        Some(match state {
-            "initialized" => Self::Initialized,
-            "joining" => Self::Joining,
-            "joined" => Self::Joined,
-            "leaving" => Self::Leaving,
-            "left" => Self::Left,
-            _ => return None,
-        })
-    }
-}
+use crate::types::{
+    AvailableDevices, CallConfig, CallState, DialinConnected, DialinError, DialinReady,
+    DialinStopped, DialinWarning, Dialout, DialoutError, DialoutStopped, DialoutWarning, Dtmf,
+    InputSettings, LeftParticipant, LiveStreamStatus, LiveStreamUpdate, NetworkConnectionStatus,
+    NetworkStats, NetworkThreshold, Participant, ParticipantCounts, ParticipantLeftReason,
+    PublishingSettings, RecordingStatus, SubscriptionMediaSettings, SubscriptionSettings,
+    TranscriptionMessage, TranscriptionStatus, TranscriptionUpdated,
+};
 
 /// An event from a call.
 ///
-/// Participants, settings and most payloads are the JSON Daily Core sends,
-/// with the same fields as in
-/// [daily-js](https://docs.daily.co/reference/daily-js/events).
-///
-/// Events this version doesn't know, or that don't have the fields it
-/// expects, are [`Event::Other`], so a new Daily Core event never breaks your
+/// Events this version doesn't know, or that it can't read, are
+/// [`Event::Other`] with their JSON, so a new Daily Core never breaks your
 /// app.
-#[derive(Debug, Clone, PartialEq)]
+///
+/// Events serialize to and from the JSON Daily Core sends, where the
+/// `action` field is the event name, e.g. `"participant-joined"`.
+/// [`Event::Other`] doesn't serialize.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(
+    tag = "action",
+    rename_all = "kebab-case",
+    rename_all_fields = "camelCase"
+)]
 #[non_exhaustive]
 pub enum Event {
+    /// The loudest participant changed: `None` when nobody is speaking.
     ActiveSpeakerChanged {
-        participant: Value,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        participant: Option<Participant>,
     },
+    /// A message from [`send_app_message()`](crate::CallClient::send_app_message)
+    /// or Daily's REST API.
     AppMessage {
+        #[serde(rename = "msgData")]
         message: Value,
+        /// The sender's session ID.
         from: String,
     },
     AvailableDevicesUpdated {
-        devices: Value,
+        available_devices: AvailableDevices,
     },
     CallStateUpdated {
         state: CallState,
+        /// The call configuration, once joined.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        call_configuration: Option<CallConfig>,
+        /// Why the client is leaving or left, if it was an error.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        error: Option<CallStateError>,
     },
-    DialinConnected(Value),
-    DialinReady(Value),
-    DialinError(Value),
-    DialinStopped(Value),
-    DialinWarning(Value),
-    DialoutConnected(Value),
-    DialoutAnswered(Value),
-    DialoutError(Value),
-    DialoutStopped(Value),
-    DialoutWarning(Value),
-    DtmfEvent(Value),
+    DialinConnected(DialinConnected),
+    DialinError(DialinError),
+    DialinReady(DialinReady),
+    DialinStopped(DialinStopped),
+    DialinWarning(DialinWarning),
+    DialoutAnswered(Dialout),
+    DialoutConnected(Dialout),
+    DialoutError(DialoutError),
+    DialoutStopped(DialoutStopped),
+    DialoutWarning(DialoutWarning),
+    /// A DTMF tone from a SIP participant.
+    DtmfEvent(Dtmf),
+    /// An error that isn't the result of a request.
     Error {
         message: String,
     },
     InputsUpdated {
-        inputs: Value,
+        inputs: InputSettings,
     },
     LiveStreamError {
-        stream_id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        stream_id: Option<String>,
         message: String,
     },
     LiveStreamStarted {
-        status: Value,
+        status: LiveStreamStatus,
     },
     LiveStreamStopped {
         stream_id: String,
     },
     LiveStreamUpdated {
-        update: Value,
+        update: LiveStreamUpdate,
     },
     LiveStreamWarning {
-        stream_id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        stream_id: Option<String>,
         message: String,
     },
-    NetworkConnectionStatusUpdated(Value),
-    NetworkStatsUpdated(Value),
-    ParticipantCountsUpdated(Value),
+    /// The level of the audio this client sends, from 0 to 1, after
+    /// [`start_local_audio_level_observer()`](crate::CallClient::start_local_audio_level_observer).
+    LocalAudioLevel {
+        audio_level: f64,
+    },
+    NetworkConnectionStatusUpdated(NetworkConnectionStatus),
+    #[serde(rename = "network-quality-change")]
+    NetworkQualityChanged {
+        threshold: NetworkThreshold,
+        /// From 0 (worst) to 100 (best).
+        quality: u32,
+    },
+    NetworkStatsUpdated(NetworkStats),
+    ParticipantCountsUpdated(ParticipantCounts),
     ParticipantJoined {
-        participant: Value,
+        participant: Participant,
     },
     ParticipantLeft {
-        participant: Value,
-        reason: String,
+        participant: LeftParticipant,
+        #[serde(rename = "leftReason")]
+        reason: ParticipantLeftReason,
     },
     ParticipantUpdated {
-        participant: Value,
+        participant: Participant,
     },
     PublishingUpdated {
-        publishing: Value,
+        publishing: PublishingSettings,
     },
     RecordingError {
-        stream_id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        stream_id: Option<String>,
         message: String,
     },
     RecordingStarted {
-        status: Value,
+        status: RecordingStatus,
     },
     RecordingStopped {
         stream_id: String,
     },
+    /// The audio levels of remote participants, by session ID, from 0 to 1,
+    /// after
+    /// [`start_remote_participants_audio_level_observer()`](crate::CallClient::start_remote_participants_audio_level_observer).
+    RemoteParticipantsAudioLevel {
+        participants_audio_level: HashMap<String, f64>,
+    },
     SubscriptionProfilesUpdated {
-        profiles: Value,
+        profiles: HashMap<String, SubscriptionMediaSettings>,
     },
     SubscriptionsUpdated {
-        subscriptions: Value,
+        /// By participant session ID.
+        subscriptions: HashMap<String, SubscriptionSettings>,
     },
     TranscriptionError {
         message: String,
     },
-    TranscriptionMessage(Value),
+    TranscriptionMessage(TranscriptionMessage),
     TranscriptionStarted {
-        status: Value,
+        status: TranscriptionStatus,
     },
-    /// `updated_by` is the participant who stopped the transcription, if it
-    /// wasn't stopped by an error.
     TranscriptionStopped {
+        /// Who stopped the transcription, unless it stopped because of an
+        /// error.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         updated_by: Option<String>,
+        #[serde(default)]
         stopped_by_error: bool,
     },
     TranscriptionUpdated {
-        update: Value,
+        update: TranscriptionUpdated,
     },
-    /// An event this version doesn't know, with its JSON (without `action`).
+    /// An event this version doesn't know, or can't read, with its JSON
+    /// (without `action`).
+    #[serde(skip)]
     Other {
         action: String,
-        data: Value,
+        data: Map<String, Value>,
     },
+}
+
+/// Why a call is leaving or left.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct CallStateError {
+    pub message: String,
 }
 
 impl Event {
-    /// Builds the event for `action` from its JSON fields.
-    pub(crate) fn from_json(action: String, data: Map<String, Value>) -> Self {
-        match parse(&action, &data) {
-            Some(event) => event,
-            None => Event::Other {
-                action,
-                data: Value::Object(data),
-            },
+    /// Reads the event `action`, from its JSON fields.
+    pub(crate) fn from_json(action: String, mut data: Map<String, Value>) -> Self {
+        data.insert("action".into(), Value::String(action));
+        let json = Value::Object(data);
+        match Event::deserialize(&json) {
+            Ok(event) => event,
+            Err(err) => {
+                let Value::Object(mut data) = json else {
+                    unreachable!()
+                };
+                let Some(Value::String(action)) = data.remove("action") else {
+                    unreachable!()
+                };
+                tracing::debug!("can't read the {action} event: {err}");
+                Event::Other { action, data }
+            }
         }
     }
-}
-
-fn parse(action: &str, data: &Map<String, Value>) -> Option<Event> {
-    let value = |key: &str| data.get(key).cloned();
-    let string = |key: &str| data.get(key)?.as_str().map(String::from);
-    let object = || Value::Object(data.clone());
-
-    Some(match action {
-        "active-speaker-changed" => Event::ActiveSpeakerChanged {
-            participant: value("participant")?,
-        },
-        "app-message" => Event::AppMessage {
-            message: value("msgData")?,
-            from: string("from")?,
-        },
-        "available-devices-updated" => Event::AvailableDevicesUpdated {
-            devices: value("availableDevices")?,
-        },
-        "call-state-updated" => Event::CallStateUpdated {
-            state: CallState::from_str(data.get("state")?.as_str()?)?,
-        },
-        "dialin-connected" => Event::DialinConnected(object()),
-        "dialin-ready" => Event::DialinReady(object()),
-        "dialin-error" => Event::DialinError(object()),
-        "dialin-stopped" => Event::DialinStopped(object()),
-        "dialin-warning" => Event::DialinWarning(object()),
-        "dialout-connected" => Event::DialoutConnected(object()),
-        "dialout-answered" => Event::DialoutAnswered(object()),
-        "dialout-error" => Event::DialoutError(object()),
-        "dialout-stopped" => Event::DialoutStopped(object()),
-        "dialout-warning" => Event::DialoutWarning(object()),
-        "dtmf-event" => Event::DtmfEvent(object()),
-        "error" => Event::Error {
-            message: string("message")?,
-        },
-        "inputs-updated" => Event::InputsUpdated {
-            inputs: value("inputs")?,
-        },
-        "live-stream-error" => Event::LiveStreamError {
-            stream_id: string("streamId")?,
-            message: string("message")?,
-        },
-        "live-stream-started" => Event::LiveStreamStarted {
-            status: value("status")?,
-        },
-        "live-stream-stopped" => Event::LiveStreamStopped {
-            stream_id: string("streamId")?,
-        },
-        "live-stream-updated" => Event::LiveStreamUpdated {
-            update: value("update")?,
-        },
-        "live-stream-warning" => Event::LiveStreamWarning {
-            stream_id: string("streamId")?,
-            message: string("message")?,
-        },
-        "network-connection-status-updated" => Event::NetworkConnectionStatusUpdated(object()),
-        "network-stats-updated" => Event::NetworkStatsUpdated(object()),
-        "participant-counts-updated" => Event::ParticipantCountsUpdated(object()),
-        "participant-joined" => Event::ParticipantJoined {
-            participant: value("participant")?,
-        },
-        "participant-left" => Event::ParticipantLeft {
-            participant: value("participant")?,
-            reason: string("leftReason")?,
-        },
-        "participant-updated" => Event::ParticipantUpdated {
-            participant: value("participant")?,
-        },
-        "publishing-updated" => Event::PublishingUpdated {
-            publishing: value("publishing")?,
-        },
-        "recording-error" => Event::RecordingError {
-            stream_id: string("streamId")?,
-            message: string("message")?,
-        },
-        "recording-started" => Event::RecordingStarted {
-            status: value("status")?,
-        },
-        "recording-stopped" => Event::RecordingStopped {
-            stream_id: string("streamId")?,
-        },
-        "subscription-profiles-updated" => Event::SubscriptionProfilesUpdated {
-            profiles: value("profiles")?,
-        },
-        "subscriptions-updated" => Event::SubscriptionsUpdated {
-            subscriptions: value("subscriptions")?,
-        },
-        "transcription-error" => Event::TranscriptionError {
-            message: string("message")?,
-        },
-        "transcription-message" => Event::TranscriptionMessage(object()),
-        "transcription-started" => Event::TranscriptionStarted {
-            status: value("status")?,
-        },
-        "transcription-stopped" => match string("updatedBy") {
-            Some(updated_by) => Event::TranscriptionStopped {
-                updated_by: Some(updated_by),
-                stopped_by_error: false,
-            },
-            None => Event::TranscriptionStopped {
-                updated_by: None,
-                stopped_by_error: data.get("stoppedByError")?.as_bool()?,
-            },
-        },
-        "transcription-updated" => Event::TranscriptionUpdated {
-            update: value("update")?,
-        },
-        _ => return None,
-    })
 }
 
 /// The events of a [`CallClient`](crate::CallClient), in the order Daily
@@ -316,6 +254,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+    use crate::types::{CallState, ParticipantLeftReason};
 
     fn event(json: Value) -> Event {
         let Value::Object(mut data) = json else {
@@ -329,24 +268,47 @@ mod tests {
 
     #[test]
     fn participant_left() {
-        let participant = json!({"id": "abc", "info": {"userName": "bot"}});
-        assert_eq!(
-            event(
-                json!({"action": "participant-left", "participant": participant, "leftReason": "leftCall"})
-            ),
-            Event::ParticipantLeft {
-                participant,
-                reason: "leftCall".into()
+        let Event::ParticipantLeft {
+            participant,
+            reason,
+        } = event(json!({
+            "action": "participant-left",
+            "leftReason": "leftCall",
+            "participant": {
+                "id": "abc",
+                "info": {"isLocal": false, "isOwner": false, "joinedAt": 1, "userName": "bot"}
             }
-        );
+        }))
+        else {
+            panic!("not participant-left");
+        };
+        assert_eq!(participant.id, "abc");
+        assert_eq!(participant.info.user_name.as_deref(), Some("bot"));
+        assert_eq!(reason, ParticipantLeftReason::LeftCall);
     }
 
     #[test]
     fn call_state() {
         assert_eq!(
-            event(json!({"action": "call-state-updated", "state": "joined"})),
+            event(
+                json!({"action": "call-state-updated", "state": "joined", "callConfiguration": null})
+            ),
             Event::CallStateUpdated {
-                state: CallState::Joined
+                state: CallState::Joined,
+                call_configuration: None,
+                error: None,
+            }
+        );
+        assert_eq!(
+            event(
+                json!({"action": "call-state-updated", "state": "left", "error": {"message": "ejected"}})
+            ),
+            Event::CallStateUpdated {
+                state: CallState::Left,
+                call_configuration: None,
+                error: Some(CallStateError {
+                    message: "ejected".into()
+                }),
             }
         );
     }
@@ -363,17 +325,19 @@ mod tests {
     }
 
     #[test]
-    fn whole_object_events_drop_action() {
+    fn active_speaker_without_participant() {
         assert_eq!(
-            event(json!({"action": "dialout-answered", "sessionId": "s1"})),
-            Event::DialoutAnswered(json!({"sessionId": "s1"}))
+            event(json!({"action": "active-speaker-changed"})),
+            Event::ActiveSpeakerChanged { participant: None }
         );
     }
 
     #[test]
     fn transcription_stopped() {
         assert_eq!(
-            event(json!({"action": "transcription-stopped", "updatedBy": "abc"})),
+            event(
+                json!({"action": "transcription-stopped", "updatedBy": "abc", "stoppedByError": false})
+            ),
             Event::TranscriptionStopped {
                 updated_by: Some("abc".into()),
                 stopped_by_error: false
@@ -389,12 +353,22 @@ mod tests {
     }
 
     #[test]
+    fn unknown_fields_are_ignored() {
+        assert_eq!(
+            event(json!({"action": "error", "message": "oops", "somethingNew": 1})),
+            Event::Error {
+                message: "oops".into()
+            }
+        );
+    }
+
+    #[test]
     fn unknown_action_is_other() {
         assert_eq!(
             event(json!({"action": "something-new", "x": 1})),
             Event::Other {
                 action: "something-new".into(),
-                data: json!({"x": 1})
+                data: json!({"x": 1}).as_object().unwrap().clone()
             }
         );
     }
@@ -405,7 +379,7 @@ mod tests {
             event(json!({"action": "participant-joined"})),
             Event::Other {
                 action: "participant-joined".into(),
-                data: json!({})
+                data: Map::new()
             }
         );
     }
@@ -416,5 +390,14 @@ mod tests {
             event(json!({"action": "call-state-updated", "state": "teleporting"})),
             Event::Other { .. }
         ));
+    }
+
+    #[test]
+    fn events_serialize_with_their_action() {
+        let json = serde_json::to_value(Event::LocalAudioLevel { audio_level: 0.5 }).unwrap();
+        assert_eq!(
+            json,
+            json!({"action": "local-audio-level", "audioLevel": 0.5})
+        );
     }
 }

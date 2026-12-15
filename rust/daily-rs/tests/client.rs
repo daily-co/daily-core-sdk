@@ -13,8 +13,8 @@ use daily::{CallClient, CallState, CustomAudioSource, CustomAudioTrack, Error, E
 fn new_client_is_initialized() {
     let (client, _events) = CallClient::new().unwrap();
     assert_eq!(client.call_state(), Ok(CallState::Initialized));
-    assert!(client.participants().unwrap().get("local").is_some());
-    assert!(client.inputs().unwrap().is_object());
+    assert!(client.participants().unwrap().contains_key("local"));
+    assert!(client.inputs().unwrap().camera.is_some());
 }
 
 #[test]
@@ -106,7 +106,7 @@ async fn joining_a_room_that_does_not_exist_fails() {
     // lookup goes straight to leaving and left.
     let mut states = Vec::new();
     while let Some(event) = events.try_recv() {
-        if let Event::CallStateUpdated { state } = event {
+        if let Event::CallStateUpdated { state, .. } = event {
             states.push(state);
         }
     }

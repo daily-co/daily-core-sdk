@@ -19,21 +19,27 @@ daily-rs = "0.1"
 ## Example
 
 ```rust
-use daily::serde_json::json;
+use daily::types::{CameraInput, ClientSettings, InputSettings, MicrophoneInput};
 use daily::{AudioSource, CallClient, Event};
 
 #[tokio::main]
 async fn main() -> daily::Result<()> {
     let (client, mut events) = CallClient::new()?;
 
-    let settings = json!({"inputs": {"camera": false, "microphone": false}});
+    let settings = ClientSettings {
+        inputs: Some(InputSettings {
+            camera: Some(CameraInput::enabled(false)),
+            microphone: Some(MicrophoneInput::enabled(false)),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
     client.join("https://YOUR_DOMAIN.daily.co/ROOM", None, Some(&settings)).await?;
 
     while let Some(event) = events.recv().await {
         if let Event::ParticipantJoined { participant } = event {
-            let id = participant["id"].as_str().unwrap_or_default();
             client
-                .set_audio_renderer(id, AudioSource::Microphone, 16000, |frame| {
+                .set_audio_renderer(&participant.id, AudioSource::Microphone, 16000, |frame| {
                     // 10ms of 16-bit samples, borrowed from Daily Core.
                     let _samples: &[i16] = frame.samples();
                 })
@@ -62,8 +68,9 @@ cargo run --example send_audio -- https://YOUR_DOMAIN.daily.co/ROOM
 - **Audio and video**: renderer callbacks get each frame borrowed from Daily
   Core, without a copy, on a Daily Core thread for that renderer. Keep them
   short and copy what you need to keep.
-- **Settings**: JSON (`serde_json::Value`), with the same fields as in
-  [daily-js](https://docs.daily.co/reference/daily-js).
+- **Settings and events**: typed, in `daily::types`, with the same fields as in
+  [daily-js](https://docs.daily.co/reference/daily-js). Settings you send have
+  every field optional: build them with `..Default::default()`.
 
 ## Shipping your app
 

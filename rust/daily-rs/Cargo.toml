@@ -17,6 +17,7 @@ name = "daily"
 [dependencies]
 daily-core-sys = { version = "0.27.0", path = "../daily-core-sys" }
 futures-core = "0.3"
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
 # Only the runtime-independent channels: daily-rs works with any executor.
@@ -24,4 +25,6 @@ tokio = { version = "1", default-features = false, features = ["sync"] }
 tracing = "0.1"
 
 [dev-dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "time"] }

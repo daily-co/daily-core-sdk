@@ -1,0 +1,130 @@
+{
+  "00000000-0000-4000-8000-000000000003": {
+    "id": "00000000-0000-4000-8000-000000000003",
+    "info": {
+      "isLocal": false,
+      "isOwner": false,
+      "joinedAt": 1797354566,
+      "permissions": {
+        "canAdmin": [],
+        "canReceive": {
+          "base": {
+            "camera": true,
+            "customAudio": {
+              "*": true
+            },
+            "customVideo": {
+              "*": true
+            },
+            "microphone": true,
+            "screenAudio": true,
+            "screenVideo": true
+          }
+        },
+        "canSend": [
+          "customAudio",
+          "screenVideo",
+          "microphone",
+          "camera",
+          "screenAudio",
+          "customVideo"
+        ],
+        "hasPresence": true
+      },
+      "userName": "daily-rs-b"
+    },
+    "media": {
+      "camera": {
+        "state": "loading",
+        "subscribed": "subscribed"
+      },
+      "customAudio": {},
+      "customVideo": {},
+      "microphone": {
+        "state": "loading",
+        "subscribed": "subscribed"
+      },
+      "screenAudio": {
+        "offReasons": [
+          "user"
+        ],
+        "state": "off",
+        "subscribed": "subscribed"
+      },
+      "screenVideo": {
+        "offReasons": [
+          "user"
+        ],
+        "state": "off",
+        "subscribed": "subscribed"
+      }
+    }
+  },
+  "local": {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "info": {
+      "isLocal": true,
+      "isOwner": false,
+      "joinedAt": 1797354566,
+      "permissions": {
+        "canAdmin": [],
+        "canReceive": {
+          "base": {
+            "camera": true,
+            "customAudio": {
+              "*": true
+            },
+            "customVideo": {
+              "*": true
+            },
+            "microphone": true,
+            "screenAudio": true,
+            "screenVideo": true
+          }
+        },
+        "canSend": [
+          "screenVideo",
+          "screenAudio",
+          "microphone",
+          "camera",
+          "customAudio",
+          "customVideo"
+        ],
+        "hasPresence": true
+      },
+      "userName": "daily-rs-a"
+    },
+    "media": {
+      "camera": {
+        "offReasons": [
+          "user"
+        ],
+        "state": "off",
+        "subscribed": "unsubscribed"
+      },
+      "customAudio": {},
+      "customVideo": {},
+      "microphone": {
+        "offReasons": [
+          "user"
+        ],
+        "state": "off",
+        "subscribed": "unsubscribed"
+      },
+      "screenAudio": {
+        "offReasons": [
+          "user"
+        ],
+        "state": "off",
+        "subscribed": "unsubscribed"
+      },
+      "screenVideo": {
+        "offReasons": [
+          "user"
+        ],
+        "state": "off",
+        "subscribed": "unsubscribed"
+      }
+    }
+  }
+}

@@ -19,8 +19,8 @@
 //!
 //! while let Some(event) = events.recv().await {
 //!     match event {
-//!         Event::ParticipantJoined { participant } => println!("joined: {}", participant["id"]),
-//!         Event::ParticipantLeft { participant, .. } => println!("left: {}", participant["id"]),
+//!         Event::ParticipantJoined { participant } => println!("joined: {}", participant.id),
+//!         Event::ParticipantLeft { participant, .. } => println!("left: {}", participant.id),
 //!         _ => {}
 //!     }
 //! }
@@ -49,9 +49,10 @@
 //!
 //! # Settings
 //!
-//! Settings and most event payloads are JSON
-//! ([`serde_json::Value`]), with the same fields as in
-//! [daily-js](https://docs.daily.co/reference/daily-js).
+//! Settings, participants and event payloads are in [`types`], with the same
+//! JSON fields as in [daily-js](https://docs.daily.co/reference/daily-js).
+//! Settings you send have every field optional: build them with
+//! `..Default::default()`.
 
 mod client;
 mod context;
@@ -59,16 +60,18 @@ mod error;
 mod event;
 mod media;
 mod request;
+pub mod types;
 
 pub use client::CallClient;
 pub use context::{InitOptions, LogLevel, init, set_log_level};
 pub use error::{Error, Result};
-pub use event::{CallState, Event, Events};
+pub use event::{CallStateError, Event, Events};
 pub use media::{
     AudioFrame, AudioSource, ColorFormat, CustomAudioSource, CustomAudioTrack, CustomVideoSource,
     CustomVideoTrack, VideoFrame, VideoSource, WriteFrames,
 };
 pub use request::Request;
+pub use types::CallState;
 
 pub use daily_core_sys;
 pub use serde_json;

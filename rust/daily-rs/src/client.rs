@@ -7,17 +7,27 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use daily_core_sys as sys;
+use serde::Serialize;
+use serde::de::DeserializeOwned;
 use serde_json::Value;
 use tokio::sync::{mpsc, oneshot};
 
 use crate::context::ensure_initialized;
 use crate::error::{Error, Result};
-use crate::event::{CallState, Event, Events};
+use crate::event::{Event, Events};
 use crate::media::{
     self, AudioFrame, AudioSource, ColorFormat, CustomAudioTrack, CustomVideoTrack, Renderers,
     VideoFrame, VideoSource, cstring, take_string,
 };
-use crate::request::{Completion, Request, completion_result, unit, value};
+use crate::request::{Completion, Request, completion_result, typed, unit};
+use crate::types::{
+    AvailableDevices, CallConfig, CallState, ClientSettings, DialoutSettings, IceConfig,
+    InputSettings, JoinData, LiveStreamEndpoints, LiveStreamProperties, NetworkStats, Participant,
+    ParticipantCounts, PermissionsUpdate, PublishingSettings, RecordingProperties,
+    RemoteParticipantUpdate, SendDtmfSettings, SipCallTransferSettings, SipHeaders,
+    StopDialinSettings, StreamingUpdateSettings, SubscriptionMediaSettings, SubscriptionSettings,
+    TranscriptionSettings,
+};
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
@@ -45,6 +55,7 @@ impl Shared {
     }
 
     fn handle_event(&self, json: &[u8]) {
+        tracing::trace!(target: "daily::event", "{}", String::from_utf8_lossy(json));
         let mut data = match serde_json::from_slice::<Value>(json) {
             Ok(Value::Object(data)) => data,
             Ok(other) => {
@@ -147,11 +158,13 @@ fn opt_cstring(value: Option<&str>) -> Result<Option<CString>> {
     value.map(cstring).transpose()
 }
 
-fn json(value: &Value) -> Result<CString> {
-    cstring(&value.to_string())
+fn json<T: Serialize + ?Sized>(value: &T) -> Result<CString> {
+    let json =
+        serde_json::to_string(value).map_err(|err| Error::InvalidArgument(err.to_string()))?;
+    cstring(&json)
 }
 
-fn opt_json(value: Option<&Value>) -> Result<Option<CString>> {
+fn opt_json<T: Serialize + ?Sized>(value: Option<&T>) -> Result<Option<CString>> {
     value.map(json).transpose()
 }
 
@@ -159,7 +172,7 @@ fn opt_ptr(value: &Option<CString>) -> *const c_char {
     value.as_ref().map_or(ptr::null(), |v| v.as_ptr())
 }
 
-fn parse_json(json: Option<String>) -> Result<Value> {
+fn parse_json<T: DeserializeOwned>(json: Option<String>) -> Result<T> {
     let json = json.ok_or_else(|| Error::InvalidResponse("no data".into()))?;
     serde_json::from_str(&json).map_err(|err| Error::InvalidResponse(err.to_string()))
 }
@@ -253,21 +266,26 @@ impl CallClient {
     }
 
     /// Calls a Daily Core getter that returns JSON.
-    fn get_json(
+    fn get_json<T: DeserializeOwned>(
         &self,
         get: unsafe extern "C" fn(*mut sys::DailyRawCallClient) -> *const c_char,
-    ) -> Result<Value> {
+    ) -> Result<T> {
         let json = self.with_raw(|raw| unsafe { take_string(get(raw)) })?;
         parse_json(json)
     }
 
     // Connection
 
-    /// Joins the meeting at `url`. `settings` are the client settings, e.g.
-    /// `{"inputs": ..., "publishing": ...}`. Returns the call data.
-    pub fn join(&self, url: &str, token: Option<&str>, settings: Option<&Value>) -> Request<Value> {
+    /// Joins the meeting at `url`, with a meeting token if the room needs
+    /// one, and the inputs, publishing and connection settings to join with.
+    pub fn join(
+        &self,
+        url: &str,
+        token: Option<&str>,
+        settings: Option<&ClientSettings>,
+    ) -> Request<JoinData> {
         let (url, token, settings) = args!(cstring(url), opt_cstring(token), opt_json(settings));
-        self.request(value, |raw, id| unsafe {
+        self.request(typed, |raw, id| unsafe {
             sys::daily_core_call_client_join(
                 raw,
                 id,
@@ -286,9 +304,9 @@ impl CallClient {
     }
 
     /// The call configuration for a meeting URL and token, without joining.
-    pub fn call_config_for(&self, url: &str, token: Option<&str>) -> Request<Value> {
+    pub fn call_config_for(&self, url: &str, token: Option<&str>) -> Request<CallConfig> {
         let (url, token) = args!(cstring(url), opt_cstring(token));
-        self.request(value, |raw, id| unsafe {
+        self.request(typed, |raw, id| unsafe {
             sys::daily_core_call_client_call_config_for(raw, id, url.as_ptr(), opt_ptr(&token))
         })
     }
@@ -303,7 +321,7 @@ impl CallClient {
     }
 
     /// Sets custom ICE servers. `None` removes them.
-    pub fn set_ice_config(&self, ice_config: Option<&Value>) -> Request<()> {
+    pub fn set_ice_config(&self, ice_config: Option<&IceConfig>) -> Request<()> {
         let (ice_config,) = args!(opt_json(ice_config));
         self.request(unit, |raw, id| unsafe {
             sys::daily_core_call_client_set_ice_config(raw, id, opt_ptr(&ice_config))
@@ -330,18 +348,19 @@ impl CallClient {
 
     // Participants
 
-    /// The participants in the call, by participant ID, including `local`.
-    pub fn participants(&self) -> Result<Value> {
+    /// The participants in the call, by session ID; this client is
+    /// `"local"`.
+    pub fn participants(&self) -> Result<HashMap<String, Participant>> {
         self.get_json(sys::daily_core_call_client_participants)
     }
 
-    /// The participant counts.
-    pub fn participant_counts(&self) -> Result<Value> {
+    /// How many participants are in the call.
+    pub fn participant_counts(&self) -> Result<ParticipantCounts> {
         self.get_json(sys::daily_core_call_client_participant_counts)
     }
 
-    /// The active speaker.
-    pub fn active_speaker(&self) -> Result<Value> {
+    /// The loudest participant, if anyone is speaking.
+    pub fn active_speaker(&self) -> Result<Option<Participant>> {
         self.get_json(sys::daily_core_call_client_active_speaker)
     }
 
@@ -354,16 +373,19 @@ impl CallClient {
     }
 
     /// Updates this client's permissions.
-    pub fn update_permissions(&self, update: &Value) -> Request<()> {
+    pub fn update_permissions(&self, update: &PermissionsUpdate) -> Request<()> {
         let (update,) = args!(json(update));
         self.request(unit, |raw, id| unsafe {
             sys::daily_core_call_client_update_permissions(raw, id, update.as_ptr())
         })
     }
 
-    /// Updates remote participants, as a meeting owner: an object of updates
-    /// by participant ID.
-    pub fn update_remote_participants(&self, updates_by_id: &Value) -> Request<()> {
+    /// Updates remote participants, by session ID, as a meeting owner or
+    /// participant admin.
+    pub fn update_remote_participants(
+        &self,
+        updates_by_id: &HashMap<String, RemoteParticipantUpdate>,
+    ) -> Request<()> {
         let (updates,) = args!(json(updates_by_id));
         self.request(unit, |raw, id| unsafe {
             sys::daily_core_call_client_update_remote_participants(raw, id, updates.as_ptr())
@@ -372,7 +394,7 @@ impl CallClient {
 
     /// Ejects remote participants, as a meeting owner.
     pub fn eject_remote_participants(&self, participant_ids: &[&str]) -> Request<()> {
-        let (ids,) = args!(json(&Value::from(participant_ids.to_vec())));
+        let (ids,) = args!(json(participant_ids));
         self.request(unit, |raw, id| unsafe {
             sys::daily_core_call_client_eject_remote_participants(raw, id, ids.as_ptr())
         })
@@ -381,46 +403,48 @@ impl CallClient {
     // Inputs, publishing and subscriptions
 
     /// The input settings.
-    pub fn inputs(&self) -> Result<Value> {
+    pub fn inputs(&self) -> Result<InputSettings> {
         self.get_json(sys::daily_core_call_client_inputs)
     }
 
-    /// Updates the input settings. Returns the new input settings.
-    pub fn update_inputs(&self, inputs: &Value) -> Request<Value> {
+    /// Updates the input settings that are set. An
+    /// [`Event::InputsUpdated`] follows.
+    pub fn update_inputs(&self, inputs: &InputSettings) -> Request<()> {
         let (inputs,) = args!(json(inputs));
-        self.request(value, |raw, id| unsafe {
+        self.request(unit, |raw, id| unsafe {
             sys::daily_core_call_client_update_inputs(raw, id, inputs.as_ptr())
         })
     }
 
     /// The publishing settings.
-    pub fn publishing(&self) -> Result<Value> {
+    pub fn publishing(&self) -> Result<PublishingSettings> {
         self.get_json(sys::daily_core_call_client_publishing)
     }
 
-    /// Updates the publishing settings. Returns the new publishing settings.
-    pub fn update_publishing(&self, publishing: &Value) -> Request<Value> {
+    /// Updates the publishing settings that are set. An
+    /// [`Event::PublishingUpdated`] follows.
+    pub fn update_publishing(&self, publishing: &PublishingSettings) -> Request<()> {
         let (publishing,) = args!(json(publishing));
-        self.request(value, |raw, id| unsafe {
+        self.request(unit, |raw, id| unsafe {
             sys::daily_core_call_client_update_publishing(raw, id, publishing.as_ptr())
         })
     }
 
-    /// The subscription settings.
-    pub fn subscriptions(&self) -> Result<Value> {
+    /// The subscription settings of each remote participant, by session ID.
+    pub fn subscriptions(&self) -> Result<HashMap<String, SubscriptionSettings>> {
         self.get_json(sys::daily_core_call_client_subscriptions)
     }
 
-    /// Updates the subscription settings, by participant and by profile.
-    /// Returns the new subscription settings.
+    /// Updates the subscription settings of participants, by session ID, and
+    /// of the participants of each profile, by profile name. An
+    /// [`Event::SubscriptionsUpdated`] follows.
     pub fn update_subscriptions(
         &self,
-        participant_settings: Option<&Value>,
-        profile_settings: Option<&Value>,
-    ) -> Request<Value> {
-        let (participants, profiles) =
-            args!(opt_json(participant_settings), opt_json(profile_settings));
-        self.request(value, |raw, id| unsafe {
+        by_participant: Option<&HashMap<String, SubscriptionSettings>>,
+        by_profile: Option<&HashMap<String, SubscriptionSettings>>,
+    ) -> Request<()> {
+        let (participants, profiles) = args!(opt_json(by_participant), opt_json(by_profile));
+        self.request(unit, |raw, id| unsafe {
             sys::daily_core_call_client_update_subscriptions(
                 raw,
                 id,
@@ -430,15 +454,19 @@ impl CallClient {
         })
     }
 
-    /// The subscription profiles.
-    pub fn subscription_profiles(&self) -> Result<Value> {
+    /// The subscription profiles, by name. Participants start in `"base"`.
+    pub fn subscription_profiles(&self) -> Result<HashMap<String, SubscriptionMediaSettings>> {
         self.get_json(sys::daily_core_call_client_subscription_profiles)
     }
 
-    /// Updates the subscription profiles. Returns the new profiles.
-    pub fn update_subscription_profiles(&self, profiles: &Value) -> Request<Value> {
+    /// Creates or updates subscription profiles, by name. An
+    /// [`Event::SubscriptionProfilesUpdated`] follows.
+    pub fn update_subscription_profiles(
+        &self,
+        profiles: &HashMap<String, SubscriptionMediaSettings>,
+    ) -> Request<()> {
         let (profiles,) = args!(json(profiles));
-        self.request(value, |raw, id| unsafe {
+        self.request(unit, |raw, id| unsafe {
             sys::daily_core_call_client_update_subscription_profiles(raw, id, profiles.as_ptr())
         })
     }
@@ -600,8 +628,14 @@ impl CallClient {
 
     // Messages
 
-    /// Sends an app message to `participant_id`, or to everyone if `None`.
-    pub fn send_app_message(&self, message: &Value, participant_id: Option<&str>) -> Request<()> {
+    /// Sends an app message, any value that serializes to JSON, to a
+    /// participant, or to everyone if `None`. It arrives as an
+    /// [`Event::AppMessage`].
+    pub fn send_app_message<T: Serialize + ?Sized>(
+        &self,
+        message: &T,
+        participant_id: Option<&str>,
+    ) -> Request<()> {
         let (message, participant) = args!(json(message), opt_cstring(participant_id));
         self.request(unit, |raw, id| unsafe {
             sys::daily_core_call_client_send_app_message(
@@ -667,13 +701,15 @@ impl CallClient {
 
     // Recording
 
-    pub fn start_recording(&self, properties: &Value) -> Request<()> {
+    /// Starts a cloud recording, as a meeting owner or streaming admin.
+    pub fn start_recording(&self, properties: &RecordingProperties) -> Request<()> {
         let (properties,) = args!(json(properties));
         self.request(unit, |raw, id| unsafe {
             sys::daily_core_call_client_start_recording(raw, id, properties.as_ptr())
         })
     }
 
+    /// Stops a recording: the only one if `None`.
     pub fn stop_recording(&self, stream_id: Option<&str>) -> Request<()> {
         let (stream_id,) = args!(opt_cstring(stream_id));
         self.request(unit, |raw, id| unsafe {
@@ -681,7 +717,12 @@ impl CallClient {
         })
     }
 
-    pub fn update_recording(&self, settings: &Value, stream_id: Option<&str>) -> Request<()> {
+    /// Changes the layout of a recording: the only one if `None`.
+    pub fn update_recording(
+        &self,
+        settings: &StreamingUpdateSettings,
+        stream_id: Option<&str>,
+    ) -> Request<()> {
         let (settings, stream_id) = args!(json(settings), opt_cstring(stream_id));
         self.request(unit, |raw, id| unsafe {
             sys::daily_core_call_client_update_recording(
@@ -695,13 +736,15 @@ impl CallClient {
 
     // Live streaming
 
-    pub fn start_live_stream(&self, properties: &Value) -> Request<()> {
+    /// Starts a live stream, as a meeting owner or streaming admin.
+    pub fn start_live_stream(&self, properties: &LiveStreamProperties) -> Request<()> {
         let (properties,) = args!(json(properties));
         self.request(unit, |raw, id| unsafe {
             sys::daily_core_call_client_start_live_stream(raw, id, properties.as_ptr())
         })
     }
 
+    /// Stops a live stream: the only one if `None`.
     pub fn stop_live_stream(&self, stream_id: Option<&str>) -> Request<()> {
         let (stream_id,) = args!(opt_cstring(stream_id));
         self.request(unit, |raw, id| unsafe {
@@ -709,7 +752,12 @@ impl CallClient {
         })
     }
 
-    pub fn update_live_stream(&self, settings: &Value, stream_id: Option<&str>) -> Request<()> {
+    /// Changes the layout of a live stream: the only one if `None`.
+    pub fn update_live_stream(
+        &self,
+        settings: &StreamingUpdateSettings,
+        stream_id: Option<&str>,
+    ) -> Request<()> {
         let (settings, stream_id) = args!(json(settings), opt_cstring(stream_id));
         self.request(unit, |raw, id| unsafe {
             sys::daily_core_call_client_update_live_stream(
@@ -721,9 +769,10 @@ impl CallClient {
         })
     }
 
+    /// Adds preconfigured endpoints to a live stream: the only one if `None`.
     pub fn add_live_streaming_endpoints(
         &self,
-        endpoints: &Value,
+        endpoints: &LiveStreamEndpoints,
         stream_id: Option<&str>,
     ) -> Request<()> {
         let (endpoints, stream_id) = args!(json(endpoints), opt_cstring(stream_id));
@@ -737,9 +786,11 @@ impl CallClient {
         })
     }
 
+    /// Removes preconfigured endpoints from a live stream: the only one if
+    /// `None`.
     pub fn remove_live_streaming_endpoints(
         &self,
-        endpoints: &Value,
+        endpoints: &LiveStreamEndpoints,
         stream_id: Option<&str>,
     ) -> Request<()> {
         let (endpoints, stream_id) = args!(json(endpoints), opt_cstring(stream_id));
@@ -755,28 +806,31 @@ impl CallClient {
 
     // Transcription
 
-    pub fn start_transcription(&self, properties: Option<&Value>) -> Request<()> {
-        let (properties,) = args!(opt_json(properties));
+    /// Starts transcribing the call, as a meeting owner or transcription
+    /// admin. Messages arrive as [`Event::TranscriptionMessage`].
+    pub fn start_transcription(&self, settings: Option<&TranscriptionSettings>) -> Request<()> {
+        let (settings,) = args!(opt_json(settings));
         self.request(unit, |raw, id| unsafe {
-            sys::daily_core_call_client_start_transcription(raw, id, opt_ptr(&properties))
+            sys::daily_core_call_client_start_transcription(raw, id, opt_ptr(&settings))
         })
     }
 
+    /// Stops transcribing the call.
     pub fn stop_transcription(&self) -> Request<()> {
         self.request(unit, |raw, id| unsafe {
             sys::daily_core_call_client_stop_transcription(raw, id)
         })
     }
 
-    /// Updates which participants are transcribed.
+    /// Changes which participants are transcribed, by session ID: everyone
+    /// if `None`.
     pub fn update_transcription(
         &self,
         participant_ids: Option<&[&str]>,
         instance_id: Option<&str>,
     ) -> Request<()> {
-        let participants = participant_ids.map(|ids| Value::from(ids.to_vec()));
         let (participants, instance_id) =
-            args!(opt_json(participants.as_ref()), opt_cstring(instance_id));
+            args!(opt_json(participant_ids), opt_cstring(instance_id));
         self.request(unit, |raw, id| unsafe {
             sys::daily_core_call_client_update_transcription(
                 raw,
@@ -789,17 +843,22 @@ impl CallClient {
 
     // Dial-in and dial-out
 
-    /// Starts a dial-out to a SIP URI or phone number.
-    pub fn start_dialout(&self, properties: &Value) -> Request<()> {
+    /// Calls a phone number or SIP URI, as a meeting owner. The callee joins
+    /// as a participant.
+    pub fn start_dialout(&self, properties: &DialoutSettings) -> Request<()> {
         let (properties,) = args!(json(properties));
         self.request(unit, |raw, id| unsafe {
             sys::daily_core_call_client_start_dialout(raw, id, properties.as_ptr())
         })
     }
 
-    /// Stops a dial-out. `sip_headers` (`User-to-User` or `X-*` header names
-    /// to values) are sent with the BYE.
-    pub fn stop_dialout(&self, participant_id: &str, sip_headers: Option<&Value>) -> Request<()> {
+    /// Hangs up a dial-out participant. The SIP headers are sent with the
+    /// BYE.
+    pub fn stop_dialout(
+        &self,
+        participant_id: &str,
+        sip_headers: Option<&SipHeaders>,
+    ) -> Request<()> {
         let (participant, sip_headers) = args!(cstring(participant_id), opt_json(sip_headers));
         self.request(unit, |raw, id| unsafe {
             sys::daily_core_call_client_stop_dialout_with_sip_headers(
@@ -811,8 +870,8 @@ impl CallClient {
         })
     }
 
-    /// Sends DTMF tones in a dial-out.
-    pub fn send_dtmf(&self, properties: &Value) -> Request<()> {
+    /// Sends DTMF tones to a dial-out participant.
+    pub fn send_dtmf(&self, properties: &SendDtmfSettings) -> Request<()> {
         let (properties,) = args!(json(properties));
         self.request(unit, |raw, id| unsafe {
             sys::daily_core_call_client_send_dtmf(raw, id, properties.as_ptr())
@@ -821,7 +880,7 @@ impl CallClient {
 
     /// Transfers a SIP dial-in to another room, or a dial-out to another SIP
     /// URI or phone number.
-    pub fn sip_call_transfer(&self, properties: &Value) -> Request<()> {
+    pub fn sip_call_transfer(&self, properties: &SipCallTransferSettings) -> Request<()> {
         let (properties,) = args!(json(properties));
         self.request(unit, |raw, id| unsafe {
             sys::daily_core_call_client_sip_call_transfer(raw, id, properties.as_ptr())
@@ -829,7 +888,7 @@ impl CallClient {
     }
 
     /// Transfers a SIP dial-in to a SIP endpoint outside Daily.
-    pub fn sip_refer(&self, properties: &Value) -> Request<()> {
+    pub fn sip_refer(&self, properties: &SipCallTransferSettings) -> Request<()> {
         let (properties,) = args!(json(properties));
         self.request(unit, |raw, id| unsafe {
             sys::daily_core_call_client_sip_refer(raw, id, properties.as_ptr())
@@ -837,7 +896,7 @@ impl CallClient {
     }
 
     /// Stops a dial-in.
-    pub fn stop_dialin(&self, properties: &Value) -> Request<()> {
+    pub fn stop_dialin(&self, properties: &StopDialinSettings) -> Request<()> {
         let (properties,) = args!(json(properties));
         self.request(unit, |raw, id| unsafe {
             sys::daily_core_call_client_stop_dialin(raw, id, properties.as_ptr())
@@ -847,8 +906,27 @@ impl CallClient {
     // Stats
 
     /// The network stats of the call.
-    pub fn network_stats(&self) -> Result<Value> {
+    pub fn network_stats(&self) -> Result<NetworkStats> {
         self.get_json(sys::daily_core_call_client_get_network_stats)
+    }
+
+    // Devices
+
+    /// The devices Daily sees, including virtual devices.
+    pub fn available_devices(&self) -> Result<AvailableDevices> {
+        let json = self.with_raw(|raw| unsafe {
+            take_string(sys::daily_core_call_client_available_devices(
+                raw,
+                ptr::null(),
+            ))
+        })?;
+        parse_json(json)
+    }
+
+    /// Asks Daily to list the devices again, e.g. after creating a virtual
+    /// device. An [`Event::AvailableDevicesUpdated`] follows if they changed.
+    pub fn trigger_devices_changed(&self) -> Result<()> {
+        self.with_raw(|raw| unsafe { sys::daily_core_call_client_trigger_devices_changed(raw) })
     }
 }
 

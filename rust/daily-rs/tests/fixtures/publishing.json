@@ -1,0 +1,52 @@
+{
+  "camera": {
+    "isPublishing": true,
+    "sendSettings": {
+      "adaptiveLayerMaxBitrate": null,
+      "allowAdaptiveLayers": true,
+      "encodings": {
+        "high": {
+          "maxBitrate": 680000,
+          "maxFramerate": 30.0,
+          "scaleResolutionDownBy": 1.0
+        },
+        "low": {
+          "maxBitrate": 90000,
+          "maxFramerate": 15.0,
+          "scaleResolutionDownBy": 4.0
+        },
+        "medium": {
+          "maxBitrate": 200000,
+          "maxFramerate": 15.0,
+          "scaleResolutionDownBy": 2.0
+        }
+      },
+      "maxQuality": "high",
+      "preferredCodec": "VP8",
+      "startBitrate": 1000000
+    }
+  },
+  "customAudio": {},
+  "customVideo": {},
+  "microphone": {
+    "isPublishing": true,
+    "sendSettings": {
+      "channelConfig": "mono"
+    }
+  },
+  "screenVideo": {
+    "isPublishing": true,
+    "sendSettings": {
+      "encodings": {
+        "low": {
+          "maxBitrate": 2000000,
+          "maxFramerate": 30.0,
+          "scaleResolutionDownBy": 1.0
+        }
+      },
+      "maxQuality": "high",
+      "preferredCodec": "VP8",
+      "startBitrate": 1000000
+    }
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "base": {
+    "camera": {
+      "receiveSettings": {
+        "maxQuality": "high"
+      },
+      "subscriptionState": "subscribed"
+    },
+    "customAudio": {},
+    "customVideo": {},
+    "microphone": {
+      "receiveSettings": {},
+      "subscriptionState": "subscribed"
+    },
+    "screenAudio": {
+      "receiveSettings": {},
+      "subscriptionState": "subscribed"
+    },
+    "screenVideo": {
+      "receiveSettings": {
+        "maxQuality": "high"
+      },
+      "subscriptionState": "subscribed"
+    }
+  }
+}

@@ -90,6 +90,11 @@ pub(crate) fn unit(_: Value) -> Result<()> {
 }
 
 /// For requests whose result is the JSON Daily Core returns.
+pub(crate) fn typed<T: serde::de::DeserializeOwned>(value: Value) -> Result<T> {
+    serde_json::from_value(value).map_err(|err| Error::InvalidResponse(err.to_string()))
+}
+
+#[cfg(test)]
 pub(crate) fn value(value: Value) -> Result<Value> {
     Ok(value)
 }

@@ -7,7 +7,7 @@
 
 use std::f32::consts::TAU;
 
-use daily::serde_json::json;
+use daily::types::{CameraInput, ClientSettings, InputSettings, MicrophoneInput};
 use daily::{CallClient, CustomAudioSource, CustomAudioTrack};
 
 const SAMPLE_RATE: u32 = 16000;
@@ -27,17 +27,14 @@ async fn main() -> daily::Result<()> {
 
     let (client, _events) = CallClient::new()?;
 
-    let settings = json!({
-        "inputs": {
-            "camera": false,
-            "microphone": {
-                "isEnabled": true,
-                "settings": {
-                    "customTrack": { "id": track.id() }
-                }
-            }
-        }
-    });
+    let settings = ClientSettings {
+        inputs: Some(InputSettings {
+            camera: Some(CameraInput::enabled(false)),
+            microphone: Some(MicrophoneInput::custom_track(track.id())),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
     client.join(&url, token.as_deref(), Some(&settings)).await?;
     println!("Joined {url}, sending a tone. Press Ctrl-C to leave.");
 

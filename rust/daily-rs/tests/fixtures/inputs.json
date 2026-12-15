@@ -1,0 +1,33 @@
+{
+  "camera": {
+    "isEnabled": false,
+    "settings": {
+      "customConstraints": {},
+      "facingMode": "user",
+      "frameRate": 30,
+      "height": 720,
+      "processor": {
+        "processor": "none"
+      },
+      "torch": false,
+      "width": 1280,
+      "zoom": 1.0
+    }
+  },
+  "customAudio": {},
+  "customVideo": {},
+  "microphone": {
+    "isEnabled": false,
+    "settings": {
+      "customConstraints": {}
+    }
+  },
+  "screenAudio": {
+    "isEnabled": false,
+    "settings": {}
+  },
+  "screenVideo": {
+    "isEnabled": false,
+    "settings": {}
+  }
+}
