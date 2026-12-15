@@ -392,9 +392,11 @@ impl CallClient {
         })
     }
 
-    /// Ejects remote participants, as a meeting owner.
-    pub fn eject_remote_participants(&self, participant_ids: &[&str]) -> Request<()> {
-        let (ids,) = args!(json(participant_ids));
+    /// Ejects remote participants, by session ID, as a meeting owner. Takes
+    /// a list of `String`s or `&str`s.
+    pub fn eject_remote_participants(&self, participant_ids: &[impl AsRef<str>]) -> Request<()> {
+        let participant_ids: Vec<&str> = participant_ids.iter().map(AsRef::as_ref).collect();
+        let (ids,) = args!(json(&participant_ids));
         self.request(unit, |raw, id| unsafe {
             sys::daily_core_call_client_eject_remote_participants(raw, id, ids.as_ptr())
         })
@@ -830,7 +832,7 @@ impl CallClient {
     /// if `None`.
     pub fn update_transcription(
         &self,
-        participant_ids: Option<&[&str]>,
+        participant_ids: Option<&[String]>,
         instance_id: Option<&str>,
     ) -> Request<()> {
         let (participants, instance_id) =

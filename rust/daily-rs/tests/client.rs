@@ -34,6 +34,32 @@ fn released_client_fails_requests_and_ends_events() {
 }
 
 #[test]
+fn participant_id_lists() {
+    let (client, _events) = CallClient::new().unwrap();
+    client.release();
+
+    // A list of Strings, as participant IDs arrive, or of literals.
+    let ids = vec!["a".to_string(), "b".to_string()];
+    assert_eq!(
+        client.eject_remote_participants(&ids).wait(),
+        Err(Error::Released)
+    );
+    assert_eq!(
+        client.eject_remote_participants(&["a", "b"]).wait(),
+        Err(Error::Released)
+    );
+
+    assert_eq!(
+        client.update_transcription(Some(&ids), None).wait(),
+        Err(Error::Released)
+    );
+    assert_eq!(
+        client.update_transcription(None, None).wait(),
+        Err(Error::Released)
+    );
+}
+
+#[test]
 fn invalid_argument_fails_without_sending() {
     let (client, _events) = CallClient::new().unwrap();
     assert!(matches!(
