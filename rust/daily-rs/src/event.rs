@@ -19,7 +19,9 @@ use crate::types::{
 ///
 /// Events this version doesn't know, or that it can't read, are
 /// [`Event::Other`] with their JSON, so a new Daily Core never breaks your
-/// app.
+/// app. An event it knows but can't read is logged with
+/// [`tracing`](https://docs.rs/tracing) at `warn`: you won't see it as the
+/// variant you match on.
 ///
 /// Events serialize to and from the JSON Daily Core sends, where the
 /// `action` field is the event name, e.g. `"participant-joined"`.
@@ -195,10 +197,26 @@ impl Event {
                 let Some(Value::String(action)) = data.remove("action") else {
                     unreachable!()
                 };
-                tracing::debug!("can't read the {action} event: {err}");
+                if is_known_action(&action) {
+                    // A newer Daily Core changed an event this version knows:
+                    // the app won't see it as the variant it matches on.
+                    tracing::warn!("can't read the {action} event, it's Event::Other: {err}");
+                } else {
+                    tracing::debug!("unknown {action} event, it's Event::Other");
+                }
                 Event::Other { action, data }
             }
         }
+    }
+}
+
+/// Whether `action` is one of the [`Event`] variants. Reading an object with
+/// only the action fails with "unknown variant" only if it isn't.
+fn is_known_action(action: &str) -> bool {
+    let json = serde_json::json!({ "action": action });
+    match Event::deserialize(&json) {
+        Ok(_) => true,
+        Err(err) => !err.to_string().starts_with("unknown variant"),
     }
 }
 
@@ -360,6 +378,14 @@ mod tests {
                 message: "oops".into()
             }
         );
+    }
+
+    #[test]
+    fn known_actions() {
+        assert!(is_known_action("participant-joined"));
+        assert!(is_known_action("call-state-updated"));
+        assert!(is_known_action("network-quality-change"));
+        assert!(!is_known_action("something-new"));
     }
 
     #[test]
