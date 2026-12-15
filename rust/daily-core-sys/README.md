@@ -50,5 +50,5 @@ release, with `gh`).
 
 ## License
 
-The bindings are licensed under the BSD 2-Clause License. The downloaded SDK
-has its own license, in its `LICENSE` file.
+BSD 2-Clause License, like the Daily Core SDK. See
+[`LICENSE`](https://github.com/daily-co/daily-core-sdk/blob/main/LICENSE).

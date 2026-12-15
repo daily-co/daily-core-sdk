@@ -115,5 +115,5 @@ on `daily-core-sys` too.
 
 ## License
 
-BSD 2-Clause License. Daily Core has its own license, in the `LICENSE` file of
-the SDK.
+BSD 2-Clause License, like the Daily Core SDK. See
+[`LICENSE`](https://github.com/daily-co/daily-core-sdk/blob/main/LICENSE).
