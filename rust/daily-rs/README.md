@@ -68,9 +68,24 @@ cargo run --example send_audio -- https://YOUR_DOMAIN.daily.co/ROOM
 - **Audio and video**: renderer callbacks get each frame borrowed from Daily
   Core, without a copy, on a Daily Core thread for that renderer. Keep them
   short and copy what you need to keep.
+- **Virtual devices**: `VirtualMicrophoneDevice` and `VirtualCameraDevice` send
+  what you write, as if they were real devices, and `VirtualSpeakerDevice`
+  gives you the call's mixed audio. `Vad` detects speech.
 - **Settings and events**: typed, in `daily::types`, with the same fields as in
   [daily-js](https://docs.daily.co/reference/daily-js). Settings you send have
   every field optional: build them with `..Default::default()`.
+
+## Testing
+
+`cargo test` runs against the real Daily Core library. The tests that need a
+Daily room run when `DAILY_ROOM_URL` is set:
+
+```bash
+DAILY_ROOM_URL=https://YOUR_DOMAIN.daily.co/ROOM cargo test -- --include-ignored
+```
+
+They join two clients, send audio and video between them, and check that every
+event Daily Core sends reads into the daily-rs types without losing a field.
 
 ## Shipping your app
 

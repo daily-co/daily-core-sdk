@@ -45,8 +45,12 @@ jobs:
         run: cargo clippy --all-targets -- -D warnings
 
       - name: Test
-        # --include-ignored runs the tests that need network access.
+        # --include-ignored runs the tests that need network access. The
+        # room test only runs if the DAILY_ROOM_URL secret is set.
         run: cargo test -- --include-ignored
+        env:
+          DAILY_ROOM_URL: ${{ secrets.DAILY_ROOM_URL }}
+          DAILY_ROOM_TOKEN: ${{ secrets.DAILY_ROOM_TOKEN }}
 
       - name: Build the examples
         run: cargo build --examples

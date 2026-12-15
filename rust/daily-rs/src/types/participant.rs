@@ -66,6 +66,16 @@ pub struct MediaInfo {
     /// [`MediaState::Off`].
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub off_reasons: Vec<MediaOffReason>,
+    /// The track, for this client's own tracks while they're playable.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub track: Option<MediaTrack>,
+}
+
+/// A media track, by ID.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct MediaTrack {
+    pub id: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
