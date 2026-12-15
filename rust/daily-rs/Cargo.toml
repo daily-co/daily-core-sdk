@@ -1,0 +1,39 @@
+[package]
+name = "daily-rs"
+version = "0.1.0"
+description = "Rust client for Daily built on top of the Daily Core SDK"
+readme = "README.md"
+keywords = ["daily", "webrtc", "video", "audio", "realtime"]
+categories = ["api-bindings", "multimedia"]
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[lib]
+name = "daily"
+
+[features]
+default = ["download"]
+# Downloads the Daily Core SDK when building. Without it, DAILY_CORE_SDK_DIR
+# must point to an unpacked SDK: see the daily-core-sys README.
+download = ["daily-core-sys/download"]
+
+[dependencies]
+daily-core-sys = { version = "0.27.0", path = "../daily-core-sys", default-features = false }
+futures-core = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+# Only the runtime-independent channels: daily-rs works with any executor.
+tokio = { version = "1", default-features = false, features = ["sync"] }
+tracing = "0.1"
+
+[dev-dependencies]
+hound = "3.5"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["registry", "std"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "time"] }

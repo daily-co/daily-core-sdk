@@ -1,0 +1,37 @@
+{
+  "defaultStreamingEndpoints": [],
+  "ejectAtRoomExpiration": false,
+  "ejectAtTokenExpiration": false,
+  "initialCameraEnabled": true,
+  "initialMicrophoneEnabled": true,
+  "isOwner": false,
+  "permissionsOnJoin": {
+    "canAdmin": [],
+    "canReceive": {
+      "base": {
+        "camera": true,
+        "customAudio": {
+          "*": true
+        },
+        "customVideo": {
+          "*": true
+        },
+        "microphone": true,
+        "screenAudio": true,
+        "screenVideo": true
+      }
+    },
+    "canSend": [
+      "customAudio",
+      "screenAudio",
+      "customVideo",
+      "camera",
+      "microphone",
+      "screenVideo"
+    ],
+    "hasPresence": true
+  },
+  "recordingMode": "cloud",
+  "roomName": "daily-rs-test",
+  "terseLoggingEnabled": false
+}

@@ -1,0 +1,144 @@
+name: rust
+
+# Builds and tests the Rust crates in rust/ on every supported platform, with
+# the SDK release daily-core-sys downloads. Also checks that the bindings match
+# include/daily_core.h when it's the same SDK version.
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+    working-directory: rust
+
+jobs:
+  test:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    env:
+      DAILY_API_URL: https://api.staging.daily.co/v1
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux x86_64
+            os: ubuntu-24.04
+          - name: Linux aarch64
+            os: ubuntu-24.04-arm
+          - name: macOS aarch64
+            os: macos-latest
+          - name: macOS x86_64
+            os: macos-15-intel
+          - name: Windows x86_64
+            os: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Rust
+        run: rustup update stable && rustup default stable && rustup component add clippy
+
+      - name: Clippy
+        run: cargo clippy --all-targets -- -D warnings
+
+      # Each job gets its own room and owner token on Daily's staging
+      # environment, so concurrent jobs never meet. Without the DAILY_API_KEY
+      # secret (e.g. pull requests from forks) no room is created and the
+      # room test skips itself.
+      - name: Create a Daily room
+        env:
+          DAILY_API_KEY: ${{ secrets.DAILY_API_KEY }}
+          ROOM_NAME: daily-rs-${{ github.run_id }}-${{ github.run_attempt }}-${{ runner.os }}-${{ runner.arch }}
+        run: |
+          if [ -z "$DAILY_API_KEY" ]; then
+            echo "DAILY_API_KEY is not set, the room test will be skipped."
+            exit 0
+          fi
+          exp=$(( $(date +%s) + 3600 ))
+          api() {
+            curl --fail-with-body -sS --retry 3 -X POST "$DAILY_API_URL/$1" \
+              -H "Authorization: Bearer $DAILY_API_KEY" \
+              -H "Content-Type: application/json" \
+              -d "$2"
+          }
+          room=$(api rooms "$(jq -n --arg name "$ROOM_NAME" --argjson exp "$exp" \
+            '{name: $name, privacy: "private",
+              properties: {exp: $exp, eject_at_room_exp: true, max_participants: 4}}')")
+          token=$(api meeting-tokens "$(jq -n --arg room "$ROOM_NAME" --argjson exp "$exp" \
+            '{properties: {room_name: $room, exp: $exp, is_owner: true}}')" | jq -r .token)
+          echo "::add-mask::$token"
+          {
+            echo "DAILY_ROOM_NAME=$ROOM_NAME"
+            echo "DAILY_ROOM_URL=$(jq -r .url <<< "$room")"
+            echo "DAILY_ROOM_TOKEN=$token"
+          } >> "$GITHUB_ENV"
+
+      - name: Test
+        # --include-ignored runs the tests that need network access, including
+        # the room test when a room was created above.
+        run: cargo test -- --include-ignored
+
+      - name: Delete the Daily room
+        if: always() && env.DAILY_ROOM_NAME != ''
+        env:
+          DAILY_API_KEY: ${{ secrets.DAILY_API_KEY }}
+        run: |
+          curl --fail-with-body -sS --retry 3 -X DELETE \
+            "$DAILY_API_URL/rooms/$DAILY_ROOM_NAME" \
+            -H "Authorization: Bearer $DAILY_API_KEY"
+
+      - name: Build the examples
+        run: cargo build --examples
+
+  checks:
+    name: Formatting, docs and bindings
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Rust
+        run: rustup update stable && rustup default stable && rustup component add rustfmt
+
+      - name: Formatting
+        run: cargo fmt --check
+
+      - name: Docs, as docs.rs builds them
+        env:
+          DOCS_RS: "1"
+          RUSTDOCFLAGS: -D warnings
+        run: cargo doc --no-deps
+
+      - name: Minimum Rust version
+        run: |
+          msrv=$(sed -n 's/^rust-version = "\(.*\)"$/\1/p' Cargo.toml)
+          rustup toolchain install "$msrv" --profile minimal
+          cargo "+$msrv" check
+
+      # With the SDK the steps above downloaded, as builds without network
+      # access do.
+      - name: Build without the download feature
+        run: |
+          sdk=$(ls -d "$PWD"/target/debug/build/daily-core-sys-*/out/daily-core-sdk-*-linux-x86_64 | head -n 1)
+          DAILY_CORE_SDK_DIR="$sdk" cargo check --all-targets --no-default-features
+
+      - name: Bindings match include/daily_core.h
+        run: |
+          header_version=$(for part in MAJOR MINOR PATCH; do
+              sed -n "s/^#define DAILY_CORE_VERSION_$part \([0-9]*\)$/\1/p" ../include/daily_core_version.h
+          done | paste -sd.)
+          sdk_version=$(sed -n 's/^const SDK_VERSION: &str = "\(.*\)";$/\1/p' daily-core-sys/build.rs)
+          if [ "$header_version" != "$sdk_version" ]; then
+              echo "::notice::include/ is SDK $header_version and daily-core-sys is $sdk_version: run rust/daily-core-sys/update-sdk.sh $header_version once it's released."
+              exit 0
+          fi
+          sudo apt-get install -y libclang-dev
+          cargo install bindgen-cli --version 0.73.2 --locked
+          daily-core-sys/generate-bindings.sh
+          git diff --exit-code -- daily-core-sys/src/bindings.rs

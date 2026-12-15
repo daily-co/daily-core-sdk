@@ -1,0 +1,20 @@
+{
+  "quality": 100,
+  "stats": {
+    "latest": {
+      "availableOutgoingBitrate": 0.0,
+      "receiveBitsPerSecond": 0.0,
+      "sendBitsPerSecond": 0.0,
+      "timestamp": 1797354568000.0,
+      "totalRecvPacketLoss": 0.0,
+      "totalSendPacketLoss": 0.0,
+      "videoRecvBitsPerSecond": 0.0,
+      "videoRecvPacketLoss": 0.0,
+      "videoSendBitsPerSecond": 0.0,
+      "videoSendPacketLoss": 0.0
+    },
+    "worstVideoRecvPacketLoss": 0.0,
+    "worstVideoSendPacketLoss": 0.0
+  },
+  "threshold": "good"
+}
