@@ -40,13 +40,17 @@ async fn main() -> daily::Result<()> {
     let mut phase = 0f32;
     let mut chunk = vec![0i16; chunk_frames * CHANNELS];
 
+    // Created once, so a Ctrl-C while the loop is busy elsewhere isn't lost.
+    let ctrl_c = tokio::signal::ctrl_c();
+    tokio::pin!(ctrl_c);
+
     loop {
         for sample in chunk.iter_mut() {
             *sample = (phase.sin() * 0.2 * f32::from(i16::MAX)) as i16;
             phase = (phase + TAU * 440.0 / SAMPLE_RATE as f32) % TAU;
         }
         tokio::select! {
-            _ = tokio::signal::ctrl_c() => break,
+            _ = &mut ctrl_c => break,
             _ = source.write_frames(&chunk, SAMPLE_RATE, CHANNELS)? => {}
         }
     }

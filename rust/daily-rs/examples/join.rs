@@ -29,9 +29,13 @@ async fn main() -> daily::Result<()> {
     client.join(&url, token.as_deref(), Some(&settings)).await?;
     println!("Joined {url}. Press Ctrl-C to leave.");
 
+    // Created once, so a Ctrl-C while the loop is busy elsewhere isn't lost.
+    let ctrl_c = tokio::signal::ctrl_c();
+    tokio::pin!(ctrl_c);
+
     loop {
         tokio::select! {
-            _ = tokio::signal::ctrl_c() => break,
+            _ = &mut ctrl_c => break,
             event = events.recv() => match event {
                 Some(Event::ParticipantJoined { participant }) => {
                     println!("Participant joined: {}", participant.id);

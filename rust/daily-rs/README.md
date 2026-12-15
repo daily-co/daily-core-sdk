@@ -53,6 +53,7 @@ More in [`examples/`](examples):
 ```bash
 cargo run --example join -- https://YOUR_DOMAIN.daily.co/ROOM
 cargo run --example send_audio -- https://YOUR_DOMAIN.daily.co/ROOM
+cargo run --example echo_bot -- https://YOUR_DOMAIN.daily.co/ROOM
 ```
 
 ## How it works

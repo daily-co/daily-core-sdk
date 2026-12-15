@@ -152,6 +152,8 @@ Rust:
   events and the audio level of each remote participant.
 - [send_audio](./rust/daily-rs/examples/send_audio.rs): joins a room and sends
   a 440 Hz tone as the microphone.
+- [echo_bot](./rust/daily-rs/examples/echo_bot.rs): a bot that repeats what it
+  hears, with a virtual speaker, a VAD and a virtual microphone.
 
 ```bash
 cd rust/daily-rs
