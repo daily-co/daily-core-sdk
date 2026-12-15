@@ -22,7 +22,7 @@ async fn main() -> daily::Result<()> {
     };
     let token = args.next();
 
-    let source = CustomAudioSource::new();
+    let source = CustomAudioSource::new(SAMPLE_RATE, CHANNELS)?;
     let track = CustomAudioTrack::new(&source);
 
     let (client, _events) = CallClient::new()?;
@@ -51,7 +51,7 @@ async fn main() -> daily::Result<()> {
         }
         tokio::select! {
             _ = &mut ctrl_c => break,
-            _ = source.write_frames(&chunk, SAMPLE_RATE, CHANNELS)? => {}
+            _ = source.write_frames(&chunk)? => {}
         }
     }
 

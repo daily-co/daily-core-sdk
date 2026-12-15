@@ -142,7 +142,7 @@ async fn two_clients_in_a_room() {
 
     // Bob sends a tone from a custom audio track and frames from a custom
     // video track.
-    let audio_source = CustomAudioSource::new();
+    let audio_source = CustomAudioSource::new(SAMPLE_RATE, 1).unwrap();
     let audio_track = CustomAudioTrack::new(&audio_source);
     let video_source = Arc::new(CustomVideoSource::new());
     let video_track = CustomVideoTrack::new(&video_source);
@@ -201,10 +201,7 @@ async fn two_clients_in_a_room() {
             let mut tone = Tone { phase: 0.0 };
             while sending.load(Ordering::Relaxed) {
                 let chunk = tone.next_chunk();
-                audio_source
-                    .write_frames(&chunk, SAMPLE_RATE, 1)
-                    .unwrap()
-                    .await;
+                audio_source.write_frames(&chunk).unwrap().await;
             }
         })
     };

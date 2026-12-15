@@ -93,19 +93,37 @@ fn many_concurrent_requests_complete() {
 
 #[test]
 fn custom_audio_track_has_an_id() {
-    let source = CustomAudioSource::new();
+    let source = CustomAudioSource::new(16000, 1).unwrap();
     let track = CustomAudioTrack::new(&source);
     assert!(!track.id().is_empty());
 }
 
+#[test]
+fn custom_audio_source_format() {
+    let source = CustomAudioSource::new(48000, 2).unwrap();
+    assert_eq!((source.sample_rate(), source.channels()), (48000, 2));
+    // Writes are whole frames of the source's channels.
+    assert!(matches!(
+        source.write_frames(&[0; 3]),
+        Err(Error::InvalidArgument(_))
+    ));
+
+    for (sample_rate, channels) in [(16000, 0), (0, 1), (u32::MAX, 1)] {
+        assert!(matches!(
+            CustomAudioSource::new(sample_rate, channels),
+            Err(Error::InvalidArgument(_))
+        ));
+    }
+}
+
 #[tokio::test]
 async fn write_frames_completes() {
-    let source = CustomAudioSource::new();
+    let source = CustomAudioSource::new(16000, 1).unwrap();
     let _track = CustomAudioTrack::new(&source);
     let frames = vec![0i16; 160];
     let written = tokio::time::timeout(
         Duration::from_secs(10),
-        source.write_frames(&frames, 16000, 1).unwrap(),
+        source.write_frames(&frames).unwrap(),
     )
     .await
     .expect("write_frames didn't complete");

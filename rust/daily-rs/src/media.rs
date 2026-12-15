@@ -409,11 +409,16 @@ pub(crate) unsafe fn take_string(string: *const c_char) -> Option<String> {
 /// A source of audio to send to a call, e.g. as the microphone or a custom
 /// audio track. Write to it with [`write_frames()`](Self::write_frames).
 ///
+/// Its sample rate and channels are set when it's created: Daily Core sends
+/// everything written to it in that format.
+///
 /// Daily Core has no function to free an audio source, so it lives until the
 /// process exits: create one per track and reuse it.
 #[derive(Debug)]
 pub struct CustomAudioSource {
     ptr: NonNull<sys::DailyAudioSource>,
+    sample_rate: u32,
+    channels: usize,
 }
 
 // Daily Core's audio sources lock internally.
@@ -421,27 +426,45 @@ unsafe impl Send for CustomAudioSource {}
 unsafe impl Sync for CustomAudioSource {}
 
 impl CustomAudioSource {
-    /// Creates an audio source that only sends what you write.
-    pub fn new() -> Self {
+    /// Creates an audio source for 16-bit audio at `sample_rate` with
+    /// `channels` interleaved channels, that only sends what you write.
+    pub fn new(sample_rate: u32, channels: usize) -> Result<Self> {
+        let rate = c_sample_rate(sample_rate, channels)?;
         ensure_initialized();
         let ptr = unsafe { sys::daily_core_context_create_custom_audio_source() };
-        Self {
-            ptr: NonNull::new(ptr).expect("Daily Core returned no audio source"),
-        }
+        Self::from_ptr(ptr, rate, channels)
     }
 
-    /// Creates an audio source that sends silence while you aren't writing.
-    pub fn with_silence(sample_rate: u32, channels: usize) -> Self {
+    /// Creates an audio source for 16-bit audio at `sample_rate` with
+    /// `channels` interleaved channels, that sends silence while you aren't
+    /// writing.
+    pub fn with_silence(sample_rate: u32, channels: usize) -> Result<Self> {
+        let rate = c_sample_rate(sample_rate, channels)?;
         ensure_initialized();
         let ptr = unsafe {
-            sys::daily_core_context_create_custom_audio_source_with_silence(
-                sample_rate as i32,
-                channels,
-            )
+            sys::daily_core_context_create_custom_audio_source_with_silence(rate, channels)
         };
-        Self {
-            ptr: NonNull::new(ptr).expect("Daily Core returned no audio source"),
-        }
+        Self::from_ptr(ptr, rate, channels)
+    }
+
+    fn from_ptr(ptr: *mut sys::DailyAudioSource, rate: i32, channels: usize) -> Result<Self> {
+        let ptr = NonNull::new(ptr)
+            .ok_or_else(|| Error::InvalidResponse("Daily Core returned no audio source".into()))?;
+        Ok(Self {
+            ptr,
+            sample_rate: rate as u32,
+            channels,
+        })
+    }
+
+    /// The sample rate, in Hz.
+    pub fn sample_rate(&self) -> u32 {
+        self.sample_rate
+    }
+
+    /// The number of interleaved channels.
+    pub fn channels(&self) -> usize {
+        self.channels
     }
 
     /// Writes 16-bit samples, interleaved if there's more than one channel.
@@ -453,13 +476,8 @@ impl CustomAudioSource {
     ///
     /// Write multiples of 10ms: the last 10ms chunk is only sent once it's
     /// full.
-    pub fn write_frames(
-        &self,
-        samples: &[i16],
-        sample_rate: u32,
-        channels: usize,
-    ) -> Result<WriteFrames> {
-        let num_frames = frames_in(samples, channels)?;
+    pub fn write_frames(&self, samples: &[i16]) -> Result<WriteFrames> {
+        let num_frames = frames_in(samples, self.channels)?;
         let (sender, receiver) = oneshot::channel::<usize>();
         // Daily Core calls on_frames_written exactly once, which frees this.
         let target = Box::into_raw(Box::new(sender));
@@ -468,8 +486,8 @@ impl CustomAudioSource {
                 self.ptr.as_ptr(),
                 samples.as_ptr().cast(),
                 16,
-                sample_rate as i32,
-                channels,
+                self.sample_rate as i32,
+                self.channels,
                 num_frames,
                 0,
                 Some(on_frames_written),
@@ -482,20 +500,15 @@ impl CustomAudioSource {
     /// Writes 16-bit samples, interleaved if there's more than one channel,
     /// and blocks until they've been sent. Returns the number of frames
     /// written.
-    pub fn write_frames_blocking(
-        &self,
-        samples: &[i16],
-        sample_rate: u32,
-        channels: usize,
-    ) -> Result<usize> {
-        let num_frames = frames_in(samples, channels)?;
+    pub fn write_frames_blocking(&self, samples: &[i16]) -> Result<usize> {
+        let num_frames = frames_in(samples, self.channels)?;
         let written = unsafe {
             sys::daily_core_context_custom_audio_source_write_frames_sync(
                 self.ptr.as_ptr(),
                 samples.as_ptr().cast(),
                 16,
-                sample_rate as i32,
-                channels,
+                self.sample_rate as i32,
+                self.channels,
                 num_frames,
             )
         };
@@ -503,10 +516,16 @@ impl CustomAudioSource {
     }
 }
 
-impl Default for CustomAudioSource {
-    fn default() -> Self {
-        Self::new()
+/// Checks the format of a custom audio source: Daily Core takes the sample
+/// rate as an `int`.
+fn c_sample_rate(sample_rate: u32, channels: usize) -> Result<i32> {
+    if channels == 0 {
+        return Err(Error::InvalidArgument("0 channels".into()));
     }
+    i32::try_from(sample_rate)
+        .ok()
+        .filter(|&rate| rate > 0)
+        .ok_or_else(|| Error::InvalidArgument(format!("sample rate {sample_rate}")))
 }
 
 pub(crate) fn frames_in(samples: &[i16], channels: usize) -> Result<usize> {
