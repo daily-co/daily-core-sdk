@@ -475,13 +475,11 @@ impl CustomAudioSource {
     /// which paces the writes in real time. Drop it if you don't need to
     /// wait.
     ///
-    /// Daily Core sends audio in 10ms chunks: if the samples don't end on a
-    /// whole 10ms, they're padded with silence, as with
-    /// [`write_frames_blocking()`](Self::write_frames_blocking).
+    /// Write whole 10ms chunks: Daily Core keeps a partial last chunk until
+    /// the next write fills it, and then resolves the future at once, before
+    /// any of the samples are sent. A Daily Core fix will send them first.
     pub fn write_frames(&self, samples: &[i16]) -> Result<WriteFrames> {
-        let requested = frames_in(samples, self.channels)?;
-        let samples = pad_to_10ms(samples, self.sample_rate, self.channels);
-        let num_frames = samples.len() / self.channels;
+        let num_frames = frames_in(samples, self.channels)?;
         let (sender, receiver) = oneshot::channel::<usize>();
         // Daily Core calls on_frames_written exactly once, which frees this.
         let target = Box::into_raw(Box::new(sender));
@@ -498,17 +496,15 @@ impl CustomAudioSource {
                 target.cast(),
             );
         }
-        Ok(WriteFrames {
-            receiver,
-            requested,
-        })
+        Ok(WriteFrames { receiver })
     }
 
     /// Writes 16-bit samples, interleaved if there's more than one channel,
     /// and blocks until they've been sent. Returns the number of frames
     /// written.
     ///
-    /// If the samples don't end on a whole 10ms, they're padded with silence.
+    /// If the samples don't end on a whole 10ms, Daily Core pads them with
+    /// silence.
     pub fn write_frames_blocking(&self, samples: &[i16]) -> Result<usize> {
         let num_frames = frames_in(samples, self.channels)?;
         let written = unsafe {
@@ -537,11 +533,8 @@ fn c_sample_rate(sample_rate: u32, channels: usize) -> Result<i32> {
         .ok_or_else(|| Error::InvalidArgument(format!("sample rate {sample_rate}")))
 }
 
-/// Pads `samples` with silence to a whole number of 10ms chunks.
-///
-/// Daily Core's asynchronous writes keep a partial last chunk for the next
-/// write, and then call the completion at once, before sending anything. Its
-/// blocking writes pad instead, which this does for both.
+/// Pads `samples` with silence to a whole number of 10ms chunks, as Daily
+/// Core's blocking writes do.
 pub(crate) fn pad_to_10ms(samples: &[i16], sample_rate: u32, channels: usize) -> Cow<'_, [i16]> {
     let chunk = sample_rate as usize / 100 * channels;
     if chunk == 0 || samples.len().is_multiple_of(chunk) {
@@ -579,8 +572,6 @@ pub(crate) unsafe extern "C" fn on_frames_written(
 #[must_use = "the frames are sent even if this is dropped; await it to pace writes"]
 pub struct WriteFrames {
     pub(crate) receiver: oneshot::Receiver<usize>,
-    /// The frames the caller wrote, without padding.
-    pub(crate) requested: usize,
 }
 
 impl WriteFrames {
@@ -590,10 +581,7 @@ impl WriteFrames {
     ///
     /// Panics if called from inside an async runtime. Await it there.
     pub fn wait(self) -> usize {
-        self.receiver
-            .blocking_recv()
-            .unwrap_or(0)
-            .min(self.requested)
+        self.receiver.blocking_recv().unwrap_or(0)
     }
 }
 
@@ -601,10 +589,9 @@ impl Future for WriteFrames {
     type Output = usize;
 
     fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<usize> {
-        let requested = self.requested;
         Pin::new(&mut self.receiver)
             .poll(cx)
-            .map(|result| result.unwrap_or(0).min(requested))
+            .map(|result| result.unwrap_or(0))
     }
 }
 

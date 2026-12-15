@@ -21,7 +21,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
     };
     let token = args.next();
 
-    let (samples, sample_rate, channels) = read_wav(&path)?;
+    let (mut samples, sample_rate, channels) = read_wav(&path)?;
+    // Pads the audio with silence to a whole 10ms, which Daily Core sends
+    // audio in: the write only resolves once its last 10ms has been sent.
+    let samples_10ms = sample_rate as usize / 100 * channels;
+    samples.resize(samples.len().next_multiple_of(samples_10ms), 0);
     // The source sends audio in the file's format.
     let source = CustomAudioSource::new(sample_rate, channels)?;
     // The track sends what's written to the source, as the microphone.

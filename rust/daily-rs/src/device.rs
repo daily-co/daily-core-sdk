@@ -190,12 +190,11 @@ impl VirtualMicrophoneDevice {
     /// resolves, with the number of frames written, once they've been sent:
     /// at once, with 0, if the microphone isn't in use.
     ///
-    /// Daily Core sends audio in 10ms chunks: if the samples don't end on a
-    /// whole 10ms, they're padded with silence.
+    /// Write whole 10ms chunks: Daily Core keeps a partial last chunk until
+    /// the next write fills it, and then resolves the future at once, before
+    /// any of the samples are sent. A Daily Core fix will send them first.
     pub fn write_frames(&self, samples: &[i16]) -> Result<WriteFrames> {
-        let requested = frames_in(samples, self.channels)?;
-        let samples = pad_to_10ms(samples, self.sample_rate, self.channels);
-        let num_frames = samples.len() / self.channels;
+        let num_frames = frames_in(samples, self.channels)?;
         let (sender, receiver) = oneshot::channel::<usize>();
         // Daily Core calls on_frames_written exactly once, which frees this.
         let target = Box::into_raw(Box::new(sender));
@@ -209,22 +208,23 @@ impl VirtualMicrophoneDevice {
                 target.cast(),
             );
         }
-        Ok(WriteFrames {
-            receiver,
-            requested,
-        })
+        Ok(WriteFrames { receiver })
     }
 
     /// Writes 16-bit samples, and blocks until they've been sent. Returns the
-    /// number of frames written. Like [`write_frames()`](Self::write_frames),
-    /// it pads them to a whole 10ms.
+    /// number of frames written.
+    ///
+    /// If the samples don't end on a whole 10ms, they're padded with silence,
+    /// as Daily Core does for a custom audio source's blocking writes.
     ///
     /// # Panics
     ///
     /// Panics if called from inside an async runtime. Use
     /// [`write_frames()`](Self::write_frames) there.
     pub fn write_frames_blocking(&self, samples: &[i16]) -> Result<usize> {
-        Ok(self.write_frames(samples)?.wait())
+        let requested = frames_in(samples, self.channels)?;
+        let padded = pad_to_10ms(samples, self.sample_rate, self.channels);
+        Ok(self.write_frames(&padded)?.wait().min(requested))
     }
 }
 
