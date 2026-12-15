@@ -38,17 +38,12 @@ fn participant_id_lists() {
     let (client, _events) = CallClient::new().unwrap();
     client.release();
 
-    // A list of Strings, as participant IDs arrive, or of literals.
+    // Participant IDs arrive as Strings.
     let ids = vec!["a".to_string(), "b".to_string()];
     assert_eq!(
         client.eject_remote_participants(&ids).wait(),
         Err(Error::Released)
     );
-    assert_eq!(
-        client.eject_remote_participants(&["a", "b"]).wait(),
-        Err(Error::Released)
-    );
-
     assert_eq!(
         client.update_transcription(Some(&ids), None).wait(),
         Err(Error::Released)
