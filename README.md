@@ -1,7 +1,8 @@
 # Daily Core SDK
 
 `daily-core-sdk` is a C/C++ SDK to build native client applications for the
-[Daily](https://daily.co) platform.
+[Daily](https://daily.co) platform. For Rust, the [`daily-rs`](#-rust) crate
+is built on it and downloads the SDK for you.
 
 It supports Linux (`x86_64` and `aarch64`), macOS (`x86_64` and `aarch64`) and
 Windows (`x86_64`).
