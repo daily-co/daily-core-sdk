@@ -1,20 +1,34 @@
 # Daily Core SDK
 
-`daily-core-sdk` is a C/C++ SDK to build native client applications for the
-[Daily](https://daily.co) platform. For Rust, the [`daily-rs`](#-rust) crate
-is built on it and downloads the SDK for you.
+`daily-core-sdk` is an SDK to build native client applications for the
+[Daily](https://daily.co) platform in C, C++ and Rust.
+
+For C and C++, download the SDK from the
+[releases](https://github.com/daily-co/daily-core-sdk/releases). For Rust, use
+the [`daily-rs`](#-rust) crate, which downloads the SDK for you.
 
 It supports Linux (`x86_64` and `aarch64`), macOS (`x86_64` and `aarch64`) and
 Windows (`x86_64`).
 
 ## 🧰 Requirements
 
-- A C or C++ compiler: GCC, Clang, Apple Clang or MSVC.
-- CMake 3.16 or newer, if you build with CMake.
 - On Linux, glibc 2.28 or newer.
 - On Windows, Windows 10 or newer.
 
-## 📦 What's in the SDK
+For C and C++:
+
+- A C or C++ compiler: GCC, Clang, Apple Clang or MSVC.
+- CMake 3.16 or newer, if you build with CMake.
+
+For Rust:
+
+- Rust 1.89 or newer.
+- Network access when building, to download the SDK, or `DAILY_CORE_SDK_DIR`
+  set to an SDK you already unpacked.
+
+## ⚙️ C and C++
+
+### What's in the SDK
 
 Download the SDK for your platform from the
 [releases](https://github.com/daily-co/daily-core-sdk/releases) and unpack it.
@@ -32,7 +46,7 @@ It has:
 The library has a C API, so you can use it from C or C++ with any compiler,
 and it's the only library you link.
 
-## 🛠️ Using the SDK with CMake
+### Using the SDK with CMake
 
 Find the package and link to `DailyCore::DailyCore`:
 
@@ -58,7 +72,7 @@ code:
 printf("Daily Core %s\n", DAILY_CORE_VERSION);
 ```
 
-### Shipping the library
+#### Shipping the library
 
 - **Linux and macOS:** CMake adds the SDK's `lib/` to your app's rpath, so it
   runs from your build folder. When you install or package your app, ship the
@@ -74,7 +88,7 @@ printf("Daily Core %s\n", DAILY_CORE_VERSION);
   )
   ```
 
-### Migrating from `FindDailyCore.cmake`
+#### Migrating from `FindDailyCore.cmake`
 
 If your project copied `cmake/FindDailyCore.cmake` and sets `DAILY_CORE_PATH`,
 it keeps working: `DAILY_CORE_LIBRARIES` is now the shared library, which you
@@ -86,7 +100,7 @@ ship with your app (see above). To use the package instead:
 3. Remove the system libraries, frameworks and `_ITERATOR_DEBUG_LEVEL` you
    added for Daily Core.
 
-## 🔧 Other build systems
+### Other build systems
 
 Add `include/` to your include path, and link the library:
 `libdaily_core.so` or `libdaily_core.dylib` with an rpath to find it, or
@@ -109,7 +123,13 @@ download the SDK for you:
 daily-rs = "0.1"
 ```
 
+See the [`daily-rs` README](./rust/daily-rs) to get started, and the
+[`daily-core-sys` README](./rust/daily-core-sys) to build offline or ship the
+library with your app.
+
 ## 🧪 Examples
+
+C++:
 
 - [c++-audio-mirror](./examples/c++-audio-mirror): joins a room and sends the
   audio of the first participant who joins back to the room.
@@ -125,3 +145,15 @@ ninja -C build
 ```
 
 See each example's README for Windows, cross-compiling and how to run it.
+
+Rust:
+
+- [join](./rust/daily-rs/examples/join.rs): joins a room, prints the call's
+  events and the audio level of each remote participant.
+- [send_audio](./rust/daily-rs/examples/send_audio.rs): joins a room and sends
+  a 440 Hz tone as the microphone.
+
+```bash
+cd rust/daily-rs
+cargo run --example join -- https://YOUR_DOMAIN.daily.co/ROOM
+```
