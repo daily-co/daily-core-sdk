@@ -23,6 +23,7 @@ async fn main() -> daily::Result<()> {
     };
     let token = args.next();
 
+    // The track sends the frames written to the source, as the camera.
     let source = CustomVideoSource::new();
     let track = CustomVideoTrack::new(&source);
 
@@ -36,6 +37,7 @@ async fn main() -> daily::Result<()> {
     client.join(&url, token.as_deref(), Some(&settings)).await?;
     println!("Joined {url}, sending video. Press Ctrl-C to leave.");
 
+    // One RGBA frame, drawn again and sent on every tick.
     let mut frame = vec![0; ColorFormat::Rgba.frame_size(WIDTH, HEIGHT)];
     let mut interval = tokio::time::interval(Duration::from_secs(1) / FPS);
 

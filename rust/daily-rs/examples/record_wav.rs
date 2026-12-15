@@ -38,6 +38,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
     let (client, mut events) = CallClient::new()?;
     client.set_user_name("wav-recorder").await?;
+    // Joins without camera or microphone: it only listens.
     let settings = ClientSettings::default().with_inputs(
         InputSettings::default()
             .with_camera(CameraInput::enabled(false))
@@ -71,6 +72,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 Some(Event::ParticipantJoined { participant }) => {
                     record(&client, &participant.id, audio_sender.clone()).await?;
                 }
+                // Finishes their file. Audio still on its way is dropped.
                 Some(Event::ParticipantLeft { participant, .. }) => {
                     if let Some(Some(writer)) = writers.insert(participant.id, None) {
                         writer.finalize()?;
@@ -79,6 +81,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 Some(_) => {}
                 None => break,
             },
+            // A participant's first audio creates their file, and the rest is
+            // added to it.
             Some(audio) = audio.recv() => {
                 let writer = match writers.get_mut(&audio.participant_id) {
                     Some(writer) => writer,
@@ -105,6 +109,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         }
     }
 
+    // Finishes the files of who's still in the call.
     for writer in writers.into_values().flatten() {
         writer.finalize()?;
     }
@@ -125,6 +130,7 @@ async fn record(
             &participant_id.clone(),
             AudioSource::Microphone,
             SAMPLE_RATE,
+            // The samples are only borrowed for the call, so they're copied.
             move |frame| {
                 let _ = audio.send(Audio {
                     participant_id: participant_id.clone(),

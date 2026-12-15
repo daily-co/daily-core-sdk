@@ -475,7 +475,8 @@ impl CustomAudioSource {
     /// wait.
     ///
     /// Write multiples of 10ms: the last 10ms chunk is only sent once it's
-    /// full.
+    /// full. If it isn't full, Daily Core also resolves the future at once,
+    /// before any of the samples are sent.
     pub fn write_frames(&self, samples: &[i16]) -> Result<WriteFrames> {
         let num_frames = frames_in(samples, self.channels)?;
         let (sender, receiver) = oneshot::channel::<usize>();

@@ -19,10 +19,12 @@ async fn main() -> daily::Result<()> {
     };
     let token = args.next();
 
+    // The client, and the channel its events arrive on.
     let (client, mut events) = CallClient::new()?;
-
+    // The name others see in the call.
     client.set_user_name("daily-rs").await?;
 
+    // Joins without camera or microphone: it only listens.
     let settings = ClientSettings::default().with_inputs(
         InputSettings::default()
             .with_camera(CameraInput::enabled(false))
@@ -35,12 +37,14 @@ async fn main() -> daily::Result<()> {
     let ctrl_c = tokio::signal::ctrl_c();
     tokio::pin!(ctrl_c);
 
+    // Handles the call's events until Ctrl-C.
     loop {
         tokio::select! {
             _ = &mut ctrl_c => break,
             event = events.recv() => match event {
                 Some(Event::ParticipantJoined { participant }) => {
                     println!("Participant joined: {}", participant.id);
+                    // Gets their audio, to print its level.
                     print_audio_level(&client, &participant.id).await?;
                 }
                 Some(Event::ParticipantLeft { participant, reason }) => {
@@ -48,6 +52,7 @@ async fn main() -> daily::Result<()> {
                 }
                 Some(Event::AppMessage { message, from }) => {
                     println!("App message from {from}: {message}");
+                    // Answers `ping` in the Daily Prebuilt chat.
                     if chat_message(&message) == Some("ping") {
                         client.send_prebuilt_chat_message("pong", Some("daily-rs"), None).await?;
                     }
@@ -59,6 +64,7 @@ async fn main() -> daily::Result<()> {
         }
     }
 
+    // Leaves before the client is dropped.
     println!("Leaving...");
     client.leave().await?;
     Ok(())
@@ -81,6 +87,8 @@ async fn print_audio_level(client: &CallClient, participant_id: &str) -> daily::
             participant_id,
             AudioSource::Microphone,
             16000,
+            // Called with every 10ms of audio, on a Daily Core thread: keep it
+            // short.
             move |frame| {
                 peak = frame
                     .samples()

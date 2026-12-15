@@ -168,8 +168,9 @@ Rust:
   participant to a WAV file.
 - [send_video](./rust/daily-rs/examples/send_video.rs): sends an animated test
   pattern as the camera.
-- [echo_bot](./rust/daily-rs/examples/echo_bot.rs): a bot that repeats what it
-  hears, with a virtual speaker, a VAD and a virtual microphone.
+- [mirror](./rust/daily-rs/examples/mirror.rs): a bot that sends back what it
+  hears, with a virtual speaker and a virtual microphone, and prints when
+  someone talks, with a VAD.
 
 ```bash
 cd rust/daily-rs

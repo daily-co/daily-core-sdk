@@ -70,14 +70,14 @@ has more examples:
 - `play_wav`: plays a WAV file into a room as the microphone.
 - `record_wav`: records each participant to a WAV file.
 - `send_video`: sends an animated test pattern as the camera.
-- `echo_bot`: a bot that repeats what it hears, with a virtual speaker, a VAD
-  and a virtual microphone.
+- `mirror`: a bot that sends back what it hears, with a virtual speaker and a
+  virtual microphone, and prints when someone talks, with a VAD.
 
 From a clone of the repository:
 
 ```bash
 cd rust/daily-rs
-cargo run --example echo_bot -- https://YOUR_DOMAIN.daily.co/ROOM
+cargo run --example mirror -- https://YOUR_DOMAIN.daily.co/ROOM
 ```
 
 ## Building offline

@@ -21,13 +21,19 @@ async fn main() -> Result<(), Box<dyn Error>> {
     };
     let token = args.next();
 
-    let (samples, sample_rate, channels) = read_wav(&path)?;
+    let (mut samples, sample_rate, channels) = read_wav(&path)?;
+    // Pads the audio with silence to a whole number of 10ms, which Daily Core
+    // sends audio in: the write only resolves once the last 10ms is sent.
+    let samples_10ms = sample_rate as usize / 100 * channels;
+    samples.resize(samples.len().next_multiple_of(samples_10ms), 0);
     // The source sends audio in the file's format.
     let source = CustomAudioSource::new(sample_rate, channels)?;
+    // The track sends what's written to the source, as the microphone.
     let track = CustomAudioTrack::new(&source);
 
     let (client, mut events) = CallClient::new()?;
     client.set_user_name("wav-player").await?;
+    // Joins with the track as its microphone, and no camera.
     let settings = ClientSettings::default().with_inputs(
         InputSettings::default()
             .with_camera(CameraInput::enabled(false))
@@ -41,26 +47,24 @@ async fn main() -> Result<(), Box<dyn Error>> {
     tokio::pin!(ctrl_c);
 
     // Waits for someone to play the file to.
-    let mut ready = client.participants()?.values().any(|p| !p.info.is_local);
-    if !ready {
+    let mut someone_here = client.participants()?.values().any(|p| !p.info.is_local);
+    if !someone_here {
         println!("Waiting for someone to join...");
     }
-    while !ready {
+    while !someone_here {
         tokio::select! {
             _ = &mut ctrl_c => break,
             event = events.recv() => match event {
-                Some(Event::ParticipantJoined { .. }) => {
-                    // Gives them a moment to subscribe to the audio.
-                    tokio::time::sleep(Duration::from_secs(1)).await;
-                    ready = true;
-                }
+                Some(Event::ParticipantJoined { .. }) => someone_here = true,
                 Some(_) => {}
                 None => break,
             }
         }
     }
 
-    if ready {
+    if someone_here {
+        // Gives them a moment to subscribe to the audio.
+        tokio::time::sleep(Duration::from_secs(1)).await;
         let seconds = samples.len() as f64 / channels as f64 / f64::from(sample_rate);
         println!("Playing {path} ({seconds:.1}s)...");
         // The write resolves once the whole file has been sent, in real time.
@@ -82,12 +86,14 @@ fn read_wav(path: &str) -> Result<(Vec<i16>, u32, usize), hound::Error> {
     let bits = u32::from(spec.bits_per_sample);
     let samples = match spec.sample_format {
         SampleFormat::Int if bits == 16 => reader.samples::<i16>().collect::<Result<_, _>>()?,
+        // Other integer sizes are scaled to 16 bits.
         SampleFormat::Int => reader
             .samples::<i32>()
             .map(|sample| {
                 sample.map(|s| if bits > 16 { s >> (bits - 16) } else { s << (16 - bits) } as i16)
             })
             .collect::<Result<_, _>>()?,
+        // Floats are from -1 to 1.
         SampleFormat::Float => reader
             .samples::<f32>()
             .map(|sample| sample.map(|s| (s.clamp(-1.0, 1.0) * f32::from(i16::MAX)) as i16))

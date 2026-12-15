@@ -188,8 +188,11 @@ impl VirtualMicrophoneDevice {
     ///
     /// The samples are copied before this returns. The returned future
     /// resolves, with the number of frames written, once they've been sent:
-    /// at once, with 0, if the microphone isn't in use. Samples that don't
-    /// fill 10ms wait for the next write.
+    /// at once, with 0, if the microphone isn't in use.
+    ///
+    /// Write multiples of 10ms: the last 10ms chunk is only sent once it's
+    /// full. If it isn't full, Daily Core also resolves the future at once,
+    /// before any of the samples are sent.
     pub fn write_frames(&self, samples: &[i16]) -> Result<WriteFrames> {
         let num_frames = frames_in(samples, self.channels)?;
         let (sender, receiver) = oneshot::channel::<usize>();

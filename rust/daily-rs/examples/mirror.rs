@@ -1,9 +1,9 @@
-//! A bot that repeats what it hears. It listens to the call through a virtual
-//! speaker, finds speech with a VAD, and when someone pauses, says what they
-//! said back through a virtual microphone. Press Ctrl-C to leave.
+//! A bot that mirrors the call: what it hears through a virtual speaker, it
+//! sends right back through a virtual microphone. It also prints when someone
+//! starts and stops talking, with a VAD. Press Ctrl-C to leave.
 //!
 //! ```bash
-//! cargo run --example echo_bot -- https://YOUR_DOMAIN.daily.co/ROOM [TOKEN]
+//! cargo run --example mirror -- https://YOUR_DOMAIN.daily.co/ROOM [TOKEN]
 //! ```
 
 use std::time::Duration;
@@ -17,40 +17,40 @@ const CHANNELS: usize = 1;
 const FRAMES_10MS: usize = SAMPLE_RATE as usize / 100;
 /// How sure the VAD must be that it hears speech, from 0 to 1.
 const SPEECH_CONFIDENCE: f32 = 0.9;
-/// How long a pause ends what someone said.
-const PAUSE_MS: u32 = 700;
-/// The longest the bot repeats.
-const MAX_SPEECH_MS: u32 = 10_000;
+/// How long without speech before someone has stopped talking. The VAD hears
+/// no speech in the short gaps between words.
+const SILENCE_MS: u32 = 500;
 
 #[tokio::main]
 async fn main() -> daily::Result<()> {
     let mut args = std::env::args().skip(1);
     let Some(url) = args.next() else {
-        eprintln!("Usage: echo_bot ROOM_URL [TOKEN]");
+        eprintln!("Usage: mirror ROOM_URL [TOKEN]");
         std::process::exit(1);
     };
     let token = args.next();
 
     // The speaker gives the bot the call's audio, and it talks through the
     // microphone, which it joins with.
-    let speaker = VirtualSpeakerDevice::new("echo-speaker", SAMPLE_RATE, CHANNELS)?;
+    let speaker = VirtualSpeakerDevice::new("mirror-speaker", SAMPLE_RATE, CHANNELS)?;
     speaker.select()?;
-    let microphone = VirtualMicrophoneDevice::new("echo-mic", SAMPLE_RATE, CHANNELS)?;
+    let microphone = VirtualMicrophoneDevice::new("mirror-mic", SAMPLE_RATE, CHANNELS)?;
+    // Tells how likely 10ms of audio is speech.
     let mut vad = Vad::new(1000, SAMPLE_RATE, CHANNELS)?;
 
     let (client, _events) = CallClient::new()?;
-    client.set_user_name("echo-bot").await?;
+    client.set_user_name("mirror").await?;
+    // Joins with the virtual microphone, and no camera.
     let settings = ClientSettings::default().with_inputs(
         InputSettings::default()
             .with_camera(CameraInput::enabled(false))
             .with_microphone(MicrophoneInput::device(microphone.name())),
     );
     client.join(&url, token.as_deref(), Some(&settings)).await?;
-    println!("Joined {url}. Say something and pause. Press Ctrl-C to leave.");
+    println!("Joined {url}. Say something. Press Ctrl-C to leave.");
 
-    let mut speech = Vec::new();
-    let mut speech_ms = 0;
-    let mut pause_ms = 0;
+    let mut speaking = false;
+    let mut silence_ms = 0;
 
     // Created once, so a Ctrl-C while the loop is busy elsewhere isn't lost.
     let ctrl_c = tokio::signal::ctrl_c();
@@ -68,25 +68,23 @@ async fn main() -> daily::Result<()> {
             continue;
         }
 
-        let is_speech = vad.analyze(&samples)? >= SPEECH_CONFIDENCE;
-        if !is_speech && speech.is_empty() {
-            continue;
-        }
-        speech.extend_from_slice(&samples);
-        speech_ms += 10;
-        pause_ms = if is_speech { 0 } else { pause_ms + 10 };
+        // Sends it back. The frames are sent without waiting for them: the
+        // reads already keep the pace.
+        drop(microphone.write_frames(&samples)?);
 
-        if pause_ms >= PAUSE_MS || speech_ms >= MAX_SPEECH_MS {
-            println!("Repeating {:.1}s", f64::from(speech_ms) / 1000.0);
-            // The write resolves once the audio has been sent, in real time:
-            // the bot doesn't listen while it talks.
-            tokio::select! {
-                _ = &mut ctrl_c => break,
-                _ = microphone.write_frames(&speech)? => {}
+        // Prints when speech starts, and when there's been none for a while.
+        if vad.analyze(&samples)? >= SPEECH_CONFIDENCE {
+            if !speaking {
+                println!("Someone is talking");
+                speaking = true;
             }
-            speech.clear();
-            speech_ms = 0;
-            pause_ms = 0;
+            silence_ms = 0;
+        } else if speaking {
+            silence_ms += 10;
+            if silence_ms >= SILENCE_MS {
+                println!("Silence");
+                speaking = false;
+            }
         }
     }
 
