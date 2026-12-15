@@ -47,7 +47,8 @@ jobs:
         run: |
           gh release download --repo "$GITHUB_REPOSITORY" \
             --pattern "daily-core-sdk-*-${{ matrix.platform }}.zip" --dir release
-          unzip -q release/*.zip -d release
+          # unzip isn't on every runner, but CMake is.
+          (cd release && cmake -E tar xf daily-core-sdk-*.zip)
           sdk=$(echo release/daily-core-sdk-*/)
           if [ -e "$sdk/lib/libdaily_core.so" ] || [ -e "$sdk/lib/libdaily_core.dylib" ] ||
               [ -e "$sdk/bin/daily_core.dll" ]; then
