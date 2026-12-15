@@ -180,3 +180,21 @@ fn vad_analyzes_10ms() {
         Err(Error::InvalidArgument(_))
     ));
 }
+
+#[test]
+fn channels_must_fit_daily_core() {
+    for channels in [0, 256] {
+        assert!(matches!(
+            Vad::new(1000, 16000, channels),
+            Err(Error::InvalidArgument(_))
+        ));
+        assert!(matches!(
+            VirtualMicrophoneDevice::new("bad-mic", 16000, channels),
+            Err(Error::InvalidArgument(_))
+        ));
+        assert!(matches!(
+            VirtualSpeakerDevice::new("bad-speaker", 16000, channels),
+            Err(Error::InvalidArgument(_))
+        ));
+    }
+}

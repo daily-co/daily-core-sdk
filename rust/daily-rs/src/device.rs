@@ -20,7 +20,7 @@ use tokio::sync::oneshot;
 
 use crate::context::device_manager;
 use crate::error::{Error, Result};
-use crate::media::{ColorFormat, WriteFrames, cstring, on_frames_written};
+use crate::media::{ColorFormat, WriteFrames, cstring, frames_in, on_frames_written};
 
 /// The virtual microphones, by device pointer, with their names. Daily Core
 /// asks for the name of the selected microphone, but has no function to get a
@@ -133,7 +133,7 @@ pub struct VirtualMicrophoneDevice {
     ptr: NonNull<sys::DailyVirtualMicrophoneDevice>,
     name: String,
     sample_rate: u32,
-    channels: u8,
+    channels: usize,
 }
 
 unsafe impl Send for VirtualMicrophoneDevice {}
@@ -141,15 +141,16 @@ unsafe impl Sync for VirtualMicrophoneDevice {}
 
 impl VirtualMicrophoneDevice {
     /// Creates a microphone called `name`, for 16-bit audio at `sample_rate`
-    /// with `channels` interleaved channels.
-    pub fn new(name: &str, sample_rate: u32, channels: u8) -> Result<Self> {
+    /// with `channels` interleaved channels, from 1 to 255.
+    pub fn new(name: &str, sample_rate: u32, channels: usize) -> Result<Self> {
         let c_name = cstring(name)?;
+        let c_channels = c_channels(channels)?;
         let ptr = unsafe {
             sys::daily_core_context_create_virtual_microphone_device(
                 device_manager(),
                 c_name.as_ptr(),
                 sample_rate,
-                channels,
+                c_channels,
                 // Writes return once the samples are copied, and complete
                 // through the callback.
                 true,
@@ -179,7 +180,7 @@ impl VirtualMicrophoneDevice {
     }
 
     /// The number of interleaved channels.
-    pub fn channels(&self) -> u8 {
+    pub fn channels(&self) -> usize {
         self.channels
     }
 
@@ -226,7 +227,7 @@ pub struct VirtualSpeakerDevice {
     ptr: NonNull<sys::DailyVirtualSpeakerDevice>,
     name: String,
     sample_rate: u32,
-    channels: u8,
+    channels: usize,
 }
 
 unsafe impl Send for VirtualSpeakerDevice {}
@@ -234,15 +235,16 @@ unsafe impl Sync for VirtualSpeakerDevice {}
 
 impl VirtualSpeakerDevice {
     /// Creates a speaker called `name`, for 16-bit audio at `sample_rate`
-    /// with `channels` interleaved channels.
-    pub fn new(name: &str, sample_rate: u32, channels: u8) -> Result<Self> {
+    /// with `channels` interleaved channels, from 1 to 255.
+    pub fn new(name: &str, sample_rate: u32, channels: usize) -> Result<Self> {
         let c_name = cstring(name)?;
+        let c_channels = c_channels(channels)?;
         let ptr = unsafe {
             sys::daily_core_context_create_virtual_speaker_device(
                 device_manager(),
                 c_name.as_ptr(),
                 sample_rate,
-                channels,
+                c_channels,
                 // Reads return at once, and complete through the callback.
                 true,
             )
@@ -266,7 +268,7 @@ impl VirtualSpeakerDevice {
     }
 
     /// The number of interleaved channels.
-    pub fn channels(&self) -> u8 {
+    pub fn channels(&self) -> usize {
         self.channels
     }
 
@@ -326,7 +328,7 @@ impl VirtualSpeakerDevice {
 
 struct ReadTarget {
     sender: oneshot::Sender<Vec<i16>>,
-    channels: u8,
+    channels: usize,
 }
 
 unsafe extern "C" fn on_frames_read(
@@ -340,7 +342,7 @@ unsafe extern "C" fn on_frames_read(
         Vec::new()
     } else {
         // Daily Core's buffer is only valid during this call.
-        unsafe { slice::from_raw_parts(frames, num_frames * usize::from(target.channels)) }.to_vec()
+        unsafe { slice::from_raw_parts(frames, num_frames * target.channels) }.to_vec()
     };
     let _ = target.sender.send(samples);
 }
@@ -380,7 +382,7 @@ pub struct Vad {
     ptr: NonNull<sys::DailyVad>,
     reset_period_ms: u32,
     sample_rate: u32,
-    channels: u8,
+    channels: usize,
 }
 
 // A VAD can move between threads, but analyzes one buffer at a time.
@@ -388,12 +390,13 @@ unsafe impl Send for Vad {}
 
 impl Vad {
     /// Creates a VAD for 16-bit audio at `sample_rate` with `channels`
-    /// interleaved channels. It forgets what it heard every
+    /// interleaved channels, from 1 to 255. It forgets what it heard every
     /// `reset_period_ms`.
-    pub fn new(reset_period_ms: u32, sample_rate: u32, channels: u8) -> Result<Self> {
+    pub fn new(reset_period_ms: u32, sample_rate: u32, channels: usize) -> Result<Self> {
         crate::context::ensure_initialized();
+        let c_channels = c_channels(channels)?;
         let ptr =
-            unsafe { sys::daily_core_context_create_vad(reset_period_ms, sample_rate, channels) };
+            unsafe { sys::daily_core_context_create_vad(reset_period_ms, sample_rate, c_channels) };
         Ok(Self {
             ptr: create(ptr, "VAD")?,
             reset_period_ms,
@@ -413,7 +416,7 @@ impl Vad {
     }
 
     /// The number of interleaved channels.
-    pub fn channels(&self) -> u8 {
+    pub fn channels(&self) -> usize {
         self.channels
     }
 
@@ -427,13 +430,12 @@ impl Vad {
     }
 }
 
-fn frames_in(samples: &[i16], channels: u8) -> Result<usize> {
-    let channels = usize::from(channels);
-    if channels == 0 || !samples.len().is_multiple_of(channels) {
-        return Err(Error::InvalidArgument(format!(
-            "{} samples isn't a whole number of frames of {channels} channel(s)",
-            samples.len()
-        )));
-    }
-    Ok(samples.len() / channels)
+/// The channel count for Daily Core, which takes 1 to 255.
+fn c_channels(channels: usize) -> Result<u8> {
+    u8::try_from(channels)
+        .ok()
+        .filter(|&channels| channels > 0)
+        .ok_or_else(|| {
+            Error::InvalidArgument(format!("{channels} channels: Daily Core takes 1 to 255"))
+        })
 }

@@ -509,7 +509,7 @@ impl Default for CustomAudioSource {
     }
 }
 
-fn frames_in(samples: &[i16], channels: usize) -> Result<usize> {
+pub(crate) fn frames_in(samples: &[i16], channels: usize) -> Result<usize> {
     if channels == 0 || !samples.len().is_multiple_of(channels) {
         return Err(Error::InvalidArgument(format!(
             "{} samples isn't a whole number of frames of {channels} channel(s)",

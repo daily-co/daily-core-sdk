@@ -12,7 +12,7 @@ use daily::types::{CameraInput, ClientSettings, InputSettings, MicrophoneInput};
 use daily::{CallClient, Vad, VirtualMicrophoneDevice, VirtualSpeakerDevice};
 
 const SAMPLE_RATE: u32 = 16000;
-const CHANNELS: u8 = 1;
+const CHANNELS: usize = 1;
 /// The frames in 10ms, what the VAD analyzes at a time.
 const FRAMES_10MS: usize = SAMPLE_RATE as usize / 100;
 /// How sure the VAD must be that it hears speech, from 0 to 1.
