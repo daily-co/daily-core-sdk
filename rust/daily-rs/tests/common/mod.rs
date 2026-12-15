@@ -8,7 +8,7 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 /// The paths of the fields in `original` that are missing in `round_trip`.
-/// `null` and empty objects count as missing.
+/// `null`, empty arrays and empty objects count as missing.
 pub fn dropped_fields(original: &Value, round_trip: &Value, path: &str, dropped: &mut Vec<String>) {
     match (original, round_trip) {
         (Value::Object(original), Value::Object(round_trip)) => {
@@ -35,6 +35,7 @@ pub fn dropped_fields(original: &Value, round_trip: &Value, path: &str, dropped:
 fn is_empty(value: &Value) -> bool {
     match value {
         Value::Null => true,
+        Value::Array(array) => array.is_empty(),
         Value::Object(map) => map.values().all(is_empty),
         _ => false,
     }
