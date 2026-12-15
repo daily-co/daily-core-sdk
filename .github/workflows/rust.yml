@@ -23,6 +23,8 @@ jobs:
   test:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
+    env:
+      DAILY_API_URL: https://api.staging.daily.co/v1
     strategy:
       fail-fast: false
       matrix:
@@ -44,13 +46,51 @@ jobs:
       - name: Clippy
         run: cargo clippy --all-targets -- -D warnings
 
-      - name: Test
-        # --include-ignored runs the tests that need network access. The
-        # room test only runs if the DAILY_ROOM_URL secret is set.
-        run: cargo test -- --include-ignored
+      # Each job gets its own room and owner token on Daily's staging
+      # environment, so concurrent jobs never meet. Without the DAILY_API_KEY
+      # secret (e.g. pull requests from forks) no room is created and the
+      # room test skips itself.
+      - name: Create a Daily room
         env:
-          DAILY_ROOM_URL: ${{ secrets.DAILY_ROOM_URL }}
-          DAILY_ROOM_TOKEN: ${{ secrets.DAILY_ROOM_TOKEN }}
+          DAILY_API_KEY: ${{ secrets.DAILY_API_KEY }}
+          ROOM_NAME: daily-rs-${{ github.run_id }}-${{ github.run_attempt }}-${{ runner.os }}-${{ runner.arch }}
+        run: |
+          if [ -z "$DAILY_API_KEY" ]; then
+            echo "DAILY_API_KEY is not set, the room test will be skipped."
+            exit 0
+          fi
+          exp=$(( $(date +%s) + 3600 ))
+          api() {
+            curl --fail-with-body -sS --retry 3 -X POST "$DAILY_API_URL/$1" \
+              -H "Authorization: Bearer $DAILY_API_KEY" \
+              -H "Content-Type: application/json" \
+              -d "$2"
+          }
+          room=$(api rooms "$(jq -n --arg name "$ROOM_NAME" --argjson exp "$exp" \
+            '{name: $name, privacy: "private",
+              properties: {exp: $exp, eject_at_room_exp: true, max_participants: 4}}')")
+          token=$(api meeting-tokens "$(jq -n --arg room "$ROOM_NAME" --argjson exp "$exp" \
+            '{properties: {room_name: $room, exp: $exp, is_owner: true}}')" | jq -r .token)
+          echo "::add-mask::$token"
+          {
+            echo "DAILY_ROOM_NAME=$ROOM_NAME"
+            echo "DAILY_ROOM_URL=$(jq -r .url <<< "$room")"
+            echo "DAILY_ROOM_TOKEN=$token"
+          } >> "$GITHUB_ENV"
+
+      - name: Test
+        # --include-ignored runs the tests that need network access, including
+        # the room test when a room was created above.
+        run: cargo test -- --include-ignored
+
+      - name: Delete the Daily room
+        if: always() && env.DAILY_ROOM_NAME != ''
+        env:
+          DAILY_API_KEY: ${{ secrets.DAILY_API_KEY }}
+        run: |
+          curl --fail-with-body -sS --retry 3 -X DELETE \
+            "$DAILY_API_URL/rooms/$DAILY_ROOM_NAME" \
+            -H "Authorization: Bearer $DAILY_API_KEY"
 
       - name: Build the examples
         run: cargo build --examples
