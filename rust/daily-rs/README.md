@@ -1,12 +1,9 @@
 # daily-rs
 
-A Rust client for [Daily](https://daily.co): join Daily calls, and send and
-receive audio, video and messages.
-
-It's built on Daily Core, the native library of the
+daily-rs is a Rust client for [Daily](https://daily.co) built on top of the
 [Daily C/C++ SDK](https://github.com/daily-co/daily-core-sdk). The
 [`daily-core-sys`](https://crates.io/crates/daily-core-sys) crate downloads and
-links it for you.
+links the SDK for you.
 
 Supported targets: `x86_64` and `aarch64` Linux (glibc 2.28 or newer),
 `x86_64` and `aarch64` macOS, and `x86_64` Windows (MSVC).
@@ -89,6 +86,17 @@ DAILY_ROOM_URL=https://YOUR_DOMAIN.daily.co/ROOM cargo test -- --include-ignored
 
 They join two clients, send audio and video between them, and check that every
 event Daily Core sends reads into the daily-rs types without losing a field.
+
+## Building offline
+
+To use an SDK you already have, set `DAILY_CORE_SDK_DIR` to the unpacked SDK.
+To build without network dependencies at all, turn off the default `download`
+feature, and `DAILY_CORE_SDK_DIR` is then required:
+
+```toml
+[dependencies]
+daily-rs = { version = "0.1", default-features = false }
+```
 
 ## Shipping your app
 

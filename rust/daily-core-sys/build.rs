@@ -1,23 +1,22 @@
 //! Finds the Daily Core library and tells Cargo how to link it.
 //!
-//! By default, the SDK for the target platform is downloaded from the GitHub
-//! release of `SDK_VERSION`, checked against its SHA-256 and unpacked in
-//! `OUT_DIR`. To use an SDK that's already on disk instead (e.g. for offline
-//! builds), set `DAILY_CORE_SDK_DIR` to the unpacked SDK folder, the one with
-//! `include/` and `lib/`.
+//! With the `download` feature (the default), the SDK for the target platform
+//! is downloaded from the GitHub release of `SDK_VERSION`, checked against its
+//! SHA-256 and unpacked in `OUT_DIR`. To use an SDK that's already on disk
+//! instead (e.g. for offline builds), set `DAILY_CORE_SDK_DIR` to the unpacked
+//! SDK folder, the one with `include/` and `lib/`. Without the feature,
+//! `DAILY_CORE_SDK_DIR` is required.
 
 use std::env;
-use std::fs::{self, File};
-use std::io::{self, Read, Write};
+use std::fs;
 use std::path::{Path, PathBuf};
-
-use sha2::{Digest, Sha256};
 
 /// The Daily Core SDK release this crate's bindings were generated from.
 /// update-sdk.sh updates it, with `SDK_CHECKSUMS`.
 const SDK_VERSION: &str = "0.27.0";
 
 /// SHA-256 of each platform's SDK archive in the `SDK_VERSION` release.
+#[cfg_attr(not(feature = "download"), allow(dead_code))]
 const SDK_CHECKSUMS: &[(&str, &str)] = &[
     (
         "linux-arm64",
@@ -67,15 +66,7 @@ fn main() {
             // if it's in the target directory.
             copy_library(&dir, &out_dir.join("daily-core-sdk"), &target_os)
         }
-        None => {
-            let dir = download_sdk(&platform, &out_dir);
-            for file in library_files(&target_os) {
-                if !dir.join(file).exists() {
-                    panic!("the downloaded SDK in {} has no {file}", dir.display());
-                }
-            }
-            dir
-        }
+        None => downloaded_sdk(&platform, &out_dir, &target_os),
     };
 
     let lib_dir = sdk_dir.join("lib");
@@ -157,125 +148,160 @@ fn copy_library(sdk_dir: &Path, dest_dir: &Path, target_os: &str) -> PathBuf {
     dest_dir.to_path_buf()
 }
 
-/// Downloads and unpacks the SDK in `out_dir`, unless a previous build already
-/// did. Returns the SDK folder.
-fn download_sdk(platform: &str, out_dir: &Path) -> PathBuf {
-    let name = format!("daily-core-sdk-{SDK_VERSION}-{platform}");
-    let sdk_dir = out_dir.join(&name);
-    let complete_marker = sdk_dir.join(".complete");
-
-    if complete_marker.exists() {
-        return sdk_dir;
+/// The SDK folder, downloaded and unpacked in `out_dir`.
+#[cfg(feature = "download")]
+fn downloaded_sdk(platform: &str, out_dir: &Path, target_os: &str) -> PathBuf {
+    let dir = download::download_sdk(platform, out_dir);
+    for file in library_files(target_os) {
+        if !dir.join(file).exists() {
+            panic!("the downloaded SDK in {} has no {file}", dir.display());
+        }
     }
-
-    let checksum = SDK_CHECKSUMS
-        .iter()
-        .find(|(p, _)| *p == platform)
-        .map(|(_, sum)| *sum)
-        .unwrap_or_else(|| panic!("no checksum for the {platform} SDK"));
-
-    let url = format!("{RELEASES_URL}/v{SDK_VERSION}/{name}.zip");
-    let archive_path = out_dir.join(format!("{name}.zip"));
-
-    if let Err(err) = download(&url, &archive_path, checksum) {
-        let _ = fs::remove_file(&archive_path);
-        panic!(
-            "unable to download the Daily Core SDK from {url}: {err}\n\
-             To build without downloading, set DAILY_CORE_SDK_DIR to an \
-             unpacked SDK {SDK_VERSION} for {platform}."
-        );
-    }
-
-    if sdk_dir.exists() {
-        fs::remove_dir_all(&sdk_dir).unwrap();
-    }
-    unpack(&archive_path, out_dir, &name)
-        .unwrap_or_else(|err| panic!("unable to unpack {}: {err}", archive_path.display()));
-    fs::remove_file(&archive_path).unwrap();
-    File::create(&complete_marker).unwrap();
-
-    sdk_dir
+    dir
 }
 
-/// Downloads `url` to `path` and checks its SHA-256.
-fn download(
-    url: &str,
-    path: &Path,
-    expected_sha256: &str,
-) -> Result<(), Box<dyn std::error::Error>> {
-    // ureq uses the process-wide rustls crypto provider. ring is deprecated
-    // because it has no post-quantum key exchange, which a public download
-    // checked against a SHA-256 doesn't need.
-    #[allow(deprecated)]
-    let _ = rustls::crypto::ring::default_provider().install_default();
-
-    let response = ureq::get(url).call()?;
-    let mut reader = response.into_body().into_reader();
-    let mut file = File::create(path)?;
-    let mut hasher = Sha256::new();
-    let mut buffer = vec![0; 64 * 1024];
-
-    loop {
-        let read = reader.read(&mut buffer)?;
-        if read == 0 {
-            break;
-        }
-        hasher.update(&buffer[..read]);
-        file.write_all(&buffer[..read])?;
-    }
-    file.flush()?;
-
-    let actual = hasher
-        .finalize()
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect::<String>();
-    if actual != expected_sha256 {
-        return Err(format!("SHA-256 mismatch: expected {expected_sha256}, got {actual}").into());
-    }
-
-    Ok(())
+#[cfg(not(feature = "download"))]
+fn downloaded_sdk(platform: &str, _out_dir: &Path, _target_os: &str) -> PathBuf {
+    panic!(
+        "daily-core-sys is built without the `download` feature, so \
+         DAILY_CORE_SDK_DIR must be set to an unpacked Daily Core SDK \
+         {SDK_VERSION} for {platform}, the folder with include/ and lib/. \
+         Download it from {RELEASES_URL}/v{SDK_VERSION}/daily-core-sdk-{SDK_VERSION}-{platform}.zip"
+    );
 }
 
-/// Unpacks the `include/`, `lib/` and `bin/` folders of the SDK archive into
-/// `out_dir`. The archive has a single top-level folder, `name`.
-fn unpack(
-    archive_path: &Path,
-    out_dir: &Path,
-    name: &str,
-) -> Result<(), Box<dyn std::error::Error>> {
-    let mut archive = zip::ZipArchive::new(File::open(archive_path)?)?;
-    let wanted = ["include", "lib", "bin"].map(|dir| Path::new(name).join(dir));
+#[cfg(feature = "download")]
+mod download {
+    use std::fs::{self, File};
+    use std::io::{self, Read, Write};
+    use std::path::{Path, PathBuf};
 
-    for i in 0..archive.len() {
-        let mut entry = archive.by_index(i)?;
-        // enclosed_name() rejects absolute paths and `..`.
-        let Some(relative) = entry.enclosed_name() else {
-            continue;
-        };
-        if !wanted.iter().any(|dir| relative.starts_with(dir)) {
-            continue;
+    use sha2::{Digest, Sha256};
+
+    use super::{RELEASES_URL, SDK_CHECKSUMS, SDK_VERSION};
+
+    /// Downloads and unpacks the SDK in `out_dir`, unless a previous build already
+    /// did. Returns the SDK folder.
+    pub(super) fn download_sdk(platform: &str, out_dir: &Path) -> PathBuf {
+        let name = format!("daily-core-sdk-{SDK_VERSION}-{platform}");
+        let sdk_dir = out_dir.join(&name);
+        let complete_marker = sdk_dir.join(".complete");
+
+        if complete_marker.exists() {
+            return sdk_dir;
         }
 
-        let path = out_dir.join(&relative);
-        if entry.is_dir() {
-            fs::create_dir_all(&path)?;
-            continue;
-        }
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent)?;
-        }
-        let mut file = File::create(&path)?;
-        io::copy(&mut entry, &mut file)?;
+        let checksum = SDK_CHECKSUMS
+            .iter()
+            .find(|(p, _)| *p == platform)
+            .map(|(_, sum)| *sum)
+            .unwrap_or_else(|| panic!("no checksum for the {platform} SDK"));
 
-        #[cfg(unix)]
-        if let Some(mode) = entry.unix_mode() {
-            use std::os::unix::fs::PermissionsExt;
-            fs::set_permissions(&path, fs::Permissions::from_mode(mode))?;
+        let url = format!("{RELEASES_URL}/v{SDK_VERSION}/{name}.zip");
+        let archive_path = out_dir.join(format!("{name}.zip"));
+
+        if let Err(err) = download(&url, &archive_path, checksum) {
+            let _ = fs::remove_file(&archive_path);
+            panic!(
+                "unable to download the Daily Core SDK from {url}: {err}\n\
+                 To build without downloading, set DAILY_CORE_SDK_DIR to an \
+                 unpacked SDK {SDK_VERSION} for {platform}."
+            );
         }
+
+        if sdk_dir.exists() {
+            fs::remove_dir_all(&sdk_dir).unwrap();
+        }
+        unpack(&archive_path, out_dir, &name)
+            .unwrap_or_else(|err| panic!("unable to unpack {}: {err}", archive_path.display()));
+        fs::remove_file(&archive_path).unwrap();
+        File::create(&complete_marker).unwrap();
+
+        sdk_dir
     }
 
-    Ok(())
+    /// Downloads `url` to `path` and checks its SHA-256.
+    fn download(
+        url: &str,
+        path: &Path,
+        expected_sha256: &str,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        // ureq uses the process-wide rustls crypto provider. ring is deprecated
+        // because it has no post-quantum key exchange, which a public download
+        // checked against a SHA-256 doesn't need.
+        #[allow(deprecated)]
+        let _ = rustls::crypto::ring::default_provider().install_default();
+
+        let response = ureq::get(url).call()?;
+        let mut reader = response.into_body().into_reader();
+        let mut file = File::create(path)?;
+        let mut hasher = Sha256::new();
+        let mut buffer = vec![0; 64 * 1024];
+
+        loop {
+            let read = reader.read(&mut buffer)?;
+            if read == 0 {
+                break;
+            }
+            hasher.update(&buffer[..read]);
+            file.write_all(&buffer[..read])?;
+        }
+        file.flush()?;
+
+        let actual = hasher
+            .finalize()
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>();
+        if actual != expected_sha256 {
+            return Err(
+                format!("SHA-256 mismatch: expected {expected_sha256}, got {actual}").into(),
+            );
+        }
+
+        Ok(())
+    }
+
+    /// Unpacks the `include/`, `lib/` and `bin/` folders of the SDK archive into
+    /// `out_dir`. The archive has a single top-level folder, `name`.
+    fn unpack(
+        archive_path: &Path,
+        out_dir: &Path,
+        name: &str,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let mut archive = zip::ZipArchive::new(File::open(archive_path)?)?;
+        let wanted = ["include", "lib", "bin"].map(|dir| Path::new(name).join(dir));
+
+        for i in 0..archive.len() {
+            let mut entry = archive.by_index(i)?;
+            // enclosed_name() rejects absolute paths and `..`.
+            let Some(relative) = entry.enclosed_name() else {
+                continue;
+            };
+            if !wanted.iter().any(|dir| relative.starts_with(dir)) {
+                continue;
+            }
+
+            let path = out_dir.join(&relative);
+            if entry.is_dir() {
+                fs::create_dir_all(&path)?;
+                continue;
+            }
+            if let Some(parent) = path.parent() {
+                fs::create_dir_all(parent)?;
+            }
+            let mut file = File::create(&path)?;
+            io::copy(&mut entry, &mut file)?;
+
+            #[cfg(unix)]
+            if let Some(mode) = entry.unix_mode() {
+                use std::os::unix::fs::PermissionsExt;
+                fs::set_permissions(&path, fs::Permissions::from_mode(mode))?;
+            }
+        }
+
+        Ok(())
+    }
 }
 
 /// Warns if the SDK in `DAILY_CORE_SDK_DIR` isn't the version the bindings

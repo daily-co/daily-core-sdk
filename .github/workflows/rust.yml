@@ -121,6 +121,13 @@ jobs:
           rustup toolchain install "$msrv" --profile minimal
           cargo "+$msrv" check
 
+      # With the SDK the steps above downloaded, as builds without network
+      # access do.
+      - name: Build without the download feature
+        run: |
+          sdk=$(ls -d "$PWD"/target/debug/build/daily-core-sys-*/out/daily-core-sdk-*-linux-x86_64 | head -n 1)
+          DAILY_CORE_SDK_DIR="$sdk" cargo check --all-targets --no-default-features
+
       - name: Bindings match include/daily_core.h
         run: |
           header_version=$(for part in MAJOR MINOR PATCH; do

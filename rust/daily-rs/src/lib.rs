@@ -1,10 +1,7 @@
-//! A Rust client for [Daily](https://daily.co): join Daily calls, and send and
-//! receive audio, video and messages.
-//!
-//! It's built on Daily Core, the native library of the
-//! [Daily C/C++ SDK](https://github.com/daily-co/daily-core-sdk), which the
-//! [`daily-core-sys`](daily_core_sys) crate downloads and links. See its
-//! documentation for the supported platforms and for shipping the library
+//! A Rust client for [Daily](https://daily.co) built on top of the
+//! [Daily C/C++ SDK](https://github.com/daily-co/daily-core-sdk). The
+//! [`daily-core-sys`](daily_core_sys) crate downloads and links the SDK. See
+//! its documentation for the supported platforms and for shipping the library
 //! with your app.
 //!
 //! # Example

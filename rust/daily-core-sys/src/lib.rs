@@ -8,8 +8,12 @@
 //!
 //! The build script downloads the SDK for the target platform from the GitHub
 //! release of [`DAILY_CORE_SDK_VERSION`], checks its SHA-256 and links the
-//! shared library. To build without downloading, set `DAILY_CORE_SDK_DIR` to
-//! an unpacked SDK, the folder with `include/` and `lib/`.
+//! shared library. To use an SDK you already have, set `DAILY_CORE_SDK_DIR`
+//! to an unpacked SDK, the folder with `include/` and `lib/`.
+//!
+//! The download is the `download` feature, on by default. Without it, the
+//! build script has no network dependencies and `DAILY_CORE_SDK_DIR` is
+//! required.
 //!
 //! `cargo run` and `cargo test` find the library on their own. When you ship
 //! an app, ship the library with it: `libdaily_core.so` on Linux,

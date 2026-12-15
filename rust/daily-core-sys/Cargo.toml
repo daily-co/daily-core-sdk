@@ -15,13 +15,19 @@ license.workspace = true
 repository.workspace = true
 homepage.workspace = true
 
+[features]
+default = ["download"]
+# Downloads the SDK in build.rs. Without it, DAILY_CORE_SDK_DIR must point to
+# an unpacked SDK, e.g. for builds without network access.
+download = ["dep:rustls", "dep:sha2", "dep:ureq", "dep:zip"]
+
 [build-dependencies]
 # TLS with ring, which only needs a C compiler (aws-lc, ureq's default, also
 # needs CMake).
-rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
-sha2 = "0.10"
-ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
-zip = { version = "9", default-features = false, features = ["deflate"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"], optional = true }
+sha2 = { version = "0.10", optional = true }
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"], optional = true }
+zip = { version = "9", default-features = false, features = ["deflate"], optional = true }
 
 [package.metadata.docs.rs]
 # docs.rs has no network access, so build.rs doesn't download or link the
