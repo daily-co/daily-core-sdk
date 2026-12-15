@@ -1,0 +1,54 @@
+# daily-core-sys
+
+Raw FFI bindings to Daily Core, the native library of the
+[Daily C/C++ SDK](https://github.com/daily-co/daily-core-sdk). For a safe Rust
+API, use [`daily-rs`](https://crates.io/crates/daily-rs).
+
+The version of this crate is the version of the SDK it links.
+
+## The library
+
+Daily Core is a closed-source shared library, so it isn't built from source.
+The build script downloads the SDK for your platform from the
+[GitHub release](https://github.com/daily-co/daily-core-sdk/releases) of this
+crate's version, checks it against a SHA-256 in `build.rs`, and links it.
+
+Supported targets: `x86_64` and `aarch64` Linux (glibc 2.28 or newer),
+`x86_64` and `aarch64` macOS, and `x86_64` Windows (MSVC).
+
+To build without downloading, e.g. offline, set `DAILY_CORE_SDK_DIR` to an
+unpacked SDK, the folder with `include/` and `lib/`:
+
+```bash
+DAILY_CORE_SDK_DIR=/path/to/daily-core-sdk-0.27.0-linux-x86_64 cargo build
+```
+
+## Shipping the library
+
+`cargo run` and `cargo test` find the library on their own. When you install or
+package your app, ship the library with it and make sure the app finds it:
+
+- **Linux:** `libdaily_core.so`, e.g. next to the app with an rpath of
+  `$ORIGIN`, or in `$ORIGIN/../lib`.
+- **macOS:** `libdaily_core.dylib`, e.g. in `@executable_path/../Frameworks`.
+- **Windows:** `daily_core.dll`, next to the app's `.exe`.
+
+A build script of your own can find the library in the `lib/` (and `bin/` on
+Windows) folder of the `DEP_DAILY_CORE_ROOT` environment variable.
+
+## Updating to a new SDK release
+
+After the release is published, from a checkout of its headers:
+
+```bash
+rust/daily-core-sys/update-sdk.sh 0.28.0
+```
+
+It regenerates `src/bindings.rs` (it needs `cargo install bindgen-cli`), and
+sets the crate version, the SDK version and the archive checksums (from the
+release, with `gh`).
+
+## License
+
+The bindings are licensed under the BSD 2-Clause License. The downloaded SDK
+has its own license, in its `LICENSE` file.

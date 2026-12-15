@@ -1,0 +1,99 @@
+# daily-rs
+
+A Rust client for [Daily](https://daily.co): join Daily calls, and send and
+receive audio, video and messages.
+
+It's built on Daily Core, the native library of the
+[Daily C/C++ SDK](https://github.com/daily-co/daily-core-sdk). The
+[`daily-core-sys`](https://crates.io/crates/daily-core-sys) crate downloads and
+links it for you.
+
+Supported targets: `x86_64` and `aarch64` Linux (glibc 2.28 or newer),
+`x86_64` and `aarch64` macOS, and `x86_64` Windows (MSVC).
+
+```toml
+[dependencies]
+daily-rs = "0.1"
+```
+
+## Example
+
+```rust
+use daily::serde_json::json;
+use daily::{AudioSource, CallClient, Event};
+
+#[tokio::main]
+async fn main() -> daily::Result<()> {
+    let (client, mut events) = CallClient::new()?;
+
+    let settings = json!({"inputs": {"camera": false, "microphone": false}});
+    client.join("https://YOUR_DOMAIN.daily.co/ROOM", None, Some(&settings)).await?;
+
+    while let Some(event) = events.recv().await {
+        if let Event::ParticipantJoined { participant } = event {
+            let id = participant["id"].as_str().unwrap_or_default();
+            client
+                .set_audio_renderer(id, AudioSource::Microphone, 16000, |frame| {
+                    // 10ms of 16-bit samples, borrowed from Daily Core.
+                    let _samples: &[i16] = frame.samples();
+                })
+                .await?;
+        }
+    }
+
+    Ok(())
+}
+```
+
+More in [`examples/`](examples):
+
+```bash
+cargo run --example join -- https://YOUR_DOMAIN.daily.co/ROOM
+cargo run --example send_audio -- https://YOUR_DOMAIN.daily.co/ROOM
+```
+
+## How it works
+
+- **Requests**: methods like `join()` send the request right away and return a
+  `Request`. Await it for the result, or drop it if you don't need the result.
+  It works with any async runtime, and `Request::wait()` blocks for code that
+  isn't async.
+- **Events**: arrive in order on the `Events` returned by `CallClient::new()`.
+- **Audio and video**: renderer callbacks get each frame borrowed from Daily
+  Core, without a copy, on a Daily Core thread for that renderer. Keep them
+  short and copy what you need to keep.
+- **Settings**: JSON (`serde_json::Value`), with the same fields as in
+  [daily-js](https://docs.daily.co/reference/daily-js).
+
+## Shipping your app
+
+`cargo run` and `cargo test` find the Daily Core library on their own. When you
+install or package your app, ship the library with it:
+
+- **Linux:** `libdaily_core.so`
+- **macOS:** `libdaily_core.dylib`
+- **Windows:** `daily_core.dll`, next to the app's `.exe`
+
+On Linux and macOS, also give the app an rpath where it finds the library,
+with a `build.rs` in your app:
+
+```rust
+fn main() {
+    match std::env::var("CARGO_CFG_TARGET_OS").as_deref() {
+        // The library next to the app.
+        Ok("linux") => println!("cargo:rustc-link-arg=-Wl,-rpath,$ORIGIN"),
+        // The library in the app bundle's Frameworks folder.
+        Ok("macos") => println!("cargo:rustc-link-arg=-Wl,-rpath,@executable_path/../Frameworks"),
+        _ => {}
+    }
+}
+```
+
+That build script can find the library in the `lib/` (and `bin/` on Windows)
+folder of the `DEP_DAILY_CORE_ROOT` environment variable, if your app depends
+on `daily-core-sys` too.
+
+## License
+
+BSD 2-Clause License. Daily Core has its own license, in the `LICENSE` file of
+the SDK.

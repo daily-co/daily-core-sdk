@@ -97,6 +97,17 @@ gcc main.c -I/path/to/daily-core-sdk/include \
   -Wl,-rpath,/path/to/daily-core-sdk/lib
 ```
 
+## 🦀 Rust
+
+The [`daily-rs`](./rust/daily-rs) crate is a Rust client built on this SDK,
+and [`daily-core-sys`](./rust/daily-core-sys) has the raw bindings. They
+download the SDK for you:
+
+```toml
+[dependencies]
+daily-rs = "0.1"
+```
+
 ## 🧪 Examples
 
 - [c++-audio-mirror](./examples/c++-audio-mirror): joins a room and sends the

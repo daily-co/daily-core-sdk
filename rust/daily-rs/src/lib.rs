@@ -1,0 +1,74 @@
+//! A Rust client for [Daily](https://daily.co): join Daily calls, and send and
+//! receive audio, video and messages.
+//!
+//! It's built on Daily Core, the native library of the
+//! [Daily C/C++ SDK](https://github.com/daily-co/daily-core-sdk), which the
+//! [`daily-core-sys`](daily_core_sys) crate downloads and links. See its
+//! documentation for the supported platforms and for shipping the library
+//! with your app.
+//!
+//! # Example
+//!
+//! ```no_run
+//! use daily::{CallClient, Event};
+//!
+//! # async fn run() -> daily::Result<()> {
+//! let (client, mut events) = CallClient::new()?;
+//!
+//! client.join("https://example.daily.co/room", None, None).await?;
+//!
+//! while let Some(event) = events.recv().await {
+//!     match event {
+//!         Event::ParticipantJoined { participant } => println!("joined: {}", participant["id"]),
+//!         Event::ParticipantLeft { participant, .. } => println!("left: {}", participant["id"]),
+//!         _ => {}
+//!     }
+//! }
+//! # Ok(())
+//! # }
+//! ```
+//!
+//! # Requests
+//!
+//! Methods that change the call, like [`join()`](CallClient::join), send the
+//! request to Daily Core right away and return a [`Request`]: await it to get
+//! the result, or drop it if you don't need it. It works with any async
+//! runtime, and [`Request::wait()`] blocks for code that isn't async.
+//!
+//! # Events
+//!
+//! Events arrive, in order, on the [`Events`] returned with the client.
+//!
+//! # Audio and video
+//!
+//! [`CallClient::set_audio_renderer()`] and
+//! [`CallClient::set_video_renderer()`] call a function with each audio or
+//! video frame, borrowed from Daily Core without a copy. To send audio and
+//! video, write to a [`CustomAudioSource`] or [`CustomVideoSource`], and add a
+//! track for it to the call.
+//!
+//! # Settings
+//!
+//! Settings and most event payloads are JSON
+//! ([`serde_json::Value`]), with the same fields as in
+//! [daily-js](https://docs.daily.co/reference/daily-js).
+
+mod client;
+mod context;
+mod error;
+mod event;
+mod media;
+mod request;
+
+pub use client::CallClient;
+pub use context::{InitOptions, LogLevel, init, set_log_level};
+pub use error::{Error, Result};
+pub use event::{CallState, Event, Events};
+pub use media::{
+    AudioFrame, AudioSource, ColorFormat, CustomAudioSource, CustomAudioTrack, CustomVideoSource,
+    CustomVideoTrack, VideoFrame, VideoSource, WriteFrames,
+};
+pub use request::Request;
+
+pub use daily_core_sys;
+pub use serde_json;

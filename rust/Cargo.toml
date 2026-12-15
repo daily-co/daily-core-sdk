@@ -1,0 +1,10 @@
+[workspace]
+resolver = "3"
+members = ["daily-core-sys", "daily-rs"]
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.89"
+license = "BSD-2-Clause"
+repository = "https://github.com/daily-co/daily-core-sdk"
+homepage = "https://daily.co"

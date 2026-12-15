@@ -1,0 +1,680 @@
+//! Receiving and sending audio and video.
+
+use std::collections::HashMap;
+use std::ffi::{CStr, CString, c_char, c_void};
+use std::future::Future;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::pin::Pin;
+use std::ptr::NonNull;
+use std::slice;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::task::{Context, Poll};
+
+use daily_core_sys as sys;
+use tokio::sync::oneshot;
+
+use crate::client::Shared;
+use crate::context::ensure_initialized;
+use crate::error::{Error, Result};
+
+/// A participant's audio source to render.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum AudioSource {
+    Microphone,
+    ScreenAudio,
+    /// A custom audio track, by name.
+    Custom(String),
+}
+
+impl AudioSource {
+    pub(crate) fn as_str(&self) -> &str {
+        match self {
+            Self::Microphone => "microphone",
+            Self::ScreenAudio => "screenAudio",
+            Self::Custom(name) => name,
+        }
+    }
+}
+
+/// A participant's video source to render.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum VideoSource {
+    Camera,
+    ScreenVideo,
+    /// A custom video track, by name.
+    Custom(String),
+}
+
+impl VideoSource {
+    pub(crate) fn as_str(&self) -> &str {
+        match self {
+            Self::Camera => "camera",
+            Self::ScreenVideo => "screenVideo",
+            Self::Custom(name) => name,
+        }
+    }
+}
+
+/// The pixel format of video frames.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum ColorFormat {
+    Abgr,
+    Argb,
+    Bgra,
+    #[default]
+    Rgba,
+    Rgb,
+    I420,
+}
+
+impl ColorFormat {
+    pub(crate) fn as_cstr(self) -> &'static CStr {
+        match self {
+            Self::Abgr => c"ABGR",
+            Self::Argb => c"ARGB",
+            Self::Bgra => c"BGRA",
+            Self::Rgba => c"RGBA",
+            Self::Rgb => c"RGB",
+            Self::I420 => c"I420",
+        }
+    }
+}
+
+/// Audio from a participant: 10ms of 16-bit samples.
+///
+/// The samples are borrowed from Daily Core for the length of the renderer
+/// callback. Copy them if you need them afterwards.
+#[derive(Debug, Clone, Copy)]
+pub struct AudioFrame<'a> {
+    participant_id: &'a str,
+    samples: &'a [i16],
+    sample_rate: u32,
+    channels: usize,
+}
+
+impl<'a> AudioFrame<'a> {
+    /// The participant this audio is from.
+    pub fn participant_id(&self) -> &'a str {
+        self.participant_id
+    }
+
+    /// The samples, interleaved if there's more than one channel.
+    pub fn samples(&self) -> &'a [i16] {
+        self.samples
+    }
+
+    pub fn sample_rate(&self) -> u32 {
+        self.sample_rate
+    }
+
+    pub fn channels(&self) -> usize {
+        self.channels
+    }
+
+    /// The number of samples per channel.
+    pub fn num_frames(&self) -> usize {
+        self.samples.len() / self.channels.max(1)
+    }
+}
+
+/// A video frame from a participant.
+///
+/// The pixels are borrowed from Daily Core for the length of the renderer
+/// callback. Copy them if you need them afterwards.
+#[derive(Debug, Clone, Copy)]
+pub struct VideoFrame<'a> {
+    participant_id: &'a str,
+    buffer: &'a [u8],
+    width: u32,
+    height: u32,
+    timestamp_us: i64,
+    color_format: &'a str,
+}
+
+impl<'a> VideoFrame<'a> {
+    /// The participant this frame is from.
+    pub fn participant_id(&self) -> &'a str {
+        self.participant_id
+    }
+
+    /// The pixels, in [`color_format()`](VideoFrame::color_format).
+    pub fn buffer(&self) -> &'a [u8] {
+        self.buffer
+    }
+
+    pub fn width(&self) -> u32 {
+        self.width
+    }
+
+    pub fn height(&self) -> u32 {
+        self.height
+    }
+
+    /// The capture time, in microseconds.
+    pub fn timestamp_us(&self) -> i64 {
+        self.timestamp_us
+    }
+
+    /// The pixel format, e.g. `"RGBA"`.
+    pub fn color_format(&self) -> &'a str {
+        self.color_format
+    }
+}
+
+pub(crate) type AudioCallback = dyn FnMut(AudioFrame<'_>) + Send;
+pub(crate) type VideoCallback = dyn FnMut(VideoFrame<'_>) + Send;
+
+/// The renderer callbacks of a call client, by renderer ID.
+pub(crate) struct Renderers {
+    next_id: AtomicU64,
+    audio: Mutex<RendererMap<AudioCallback>>,
+    video: Mutex<RendererMap<VideoCallback>>,
+}
+
+struct RendererMap<F: ?Sized> {
+    by_id: HashMap<u64, Arc<Mutex<Box<F>>>>,
+    /// The renderer ID of each participant and source. Daily Core replaces a
+    /// participant's renderer when a new one is set for the same source.
+    by_key: HashMap<(String, String), u64>,
+}
+
+impl<F: ?Sized> Default for RendererMap<F> {
+    fn default() -> Self {
+        Self {
+            by_id: HashMap::new(),
+            by_key: HashMap::new(),
+        }
+    }
+}
+
+impl<F: ?Sized> RendererMap<F> {
+    fn insert(&mut self, id: u64, participant_id: &str, source: &str, callback: Box<F>) {
+        let key = (participant_id.to_string(), source.to_string());
+        if let Some(replaced) = self.by_key.insert(key, id) {
+            self.by_id.remove(&replaced);
+        }
+        self.by_id.insert(id, Arc::new(Mutex::new(callback)));
+    }
+
+    fn remove(&mut self, id: u64) {
+        self.by_id.remove(&id);
+        self.by_key.retain(|_, v| *v != id);
+    }
+
+    fn clear(&mut self) {
+        self.by_id.clear();
+        self.by_key.clear();
+    }
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    // Renderer callbacks run with catch_unwind, so a poisoned lock only means
+    // a callback panicked: the data is still consistent.
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl Renderers {
+    pub(crate) fn new() -> Self {
+        Self {
+            next_id: AtomicU64::new(1),
+            audio: Mutex::default(),
+            video: Mutex::default(),
+        }
+    }
+
+    pub(crate) fn add_audio(
+        &self,
+        participant_id: &str,
+        source: &str,
+        callback: Box<AudioCallback>,
+    ) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::Relaxed);
+        lock(&self.audio).insert(id, participant_id, source, callback);
+        id
+    }
+
+    pub(crate) fn add_video(
+        &self,
+        participant_id: &str,
+        source: &str,
+        callback: Box<VideoCallback>,
+    ) -> u64 {
+        let id = self.next_id.fetch_add(1, Ordering::Relaxed);
+        lock(&self.video).insert(id, participant_id, source, callback);
+        id
+    }
+
+    pub(crate) fn clear(&self) {
+        lock(&self.audio).clear();
+        lock(&self.video).clear();
+    }
+}
+
+/// Calls a renderer callback. A callback that panics is removed, so it isn't
+/// called again.
+fn render<F: ?Sized, T>(
+    map: &Mutex<RendererMap<F>>,
+    renderer_id: u64,
+    kind: &str,
+    frame: T,
+    call: impl FnOnce(&mut Box<F>, T),
+) {
+    let Some(callback) = lock(map).by_id.get(&renderer_id).cloned() else {
+        return;
+    };
+    let result = catch_unwind(AssertUnwindSafe(|| call(&mut lock(&callback), frame)));
+    if result.is_err() {
+        tracing::error!("{kind} renderer {renderer_id} panicked, it won't be called again");
+        lock(map).remove(renderer_id);
+    }
+}
+
+unsafe fn participant_id<'a>(peer_id: *const c_char) -> &'a str {
+    if peer_id.is_null() {
+        return "";
+    }
+    unsafe { CStr::from_ptr(peer_id) }.to_str().unwrap_or("")
+}
+
+pub(crate) unsafe extern "C" fn on_audio_data(
+    delegate: *mut sys::DailyRawCallClientDelegate,
+    renderer_id: u64,
+    peer_id: *const c_char,
+    audio_data: *const sys::DailyAudioData,
+) {
+    if delegate.is_null() || audio_data.is_null() {
+        return;
+    }
+    // The delegate is the client's `Shared`, kept alive until the client is
+    // destroyed.
+    let shared = unsafe { &*(delegate as *const Shared) };
+    let data = unsafe { &*audio_data };
+
+    let num_samples = data.num_audio_frames * data.num_channels;
+    let samples: &[i16] = if num_samples == 0 {
+        &[]
+    } else if data.bits_per_sample != 16
+        || data.audio_frames.is_null()
+        || !data.audio_frames.cast::<i16>().is_aligned()
+    {
+        tracing::warn!(
+            "audio renderer {renderer_id}: unsupported audio data ({} bits per sample)",
+            data.bits_per_sample
+        );
+        return;
+    } else {
+        unsafe { slice::from_raw_parts(data.audio_frames.cast(), num_samples) }
+    };
+
+    let frame = AudioFrame {
+        participant_id: unsafe { participant_id(peer_id) },
+        samples,
+        sample_rate: data.sample_rate,
+        channels: data.num_channels,
+    };
+    render(
+        &shared.renderers.audio,
+        renderer_id,
+        "audio",
+        frame,
+        |callback, frame| callback(frame),
+    );
+}
+
+pub(crate) unsafe extern "C" fn on_video_frame(
+    delegate: *mut sys::DailyRawCallClientDelegate,
+    renderer_id: u64,
+    peer_id: *const c_char,
+    video_frame: *const sys::DailyVideoFrame,
+) {
+    if delegate.is_null() || video_frame.is_null() {
+        return;
+    }
+    // The delegate is the client's `Shared`, kept alive until the client is
+    // destroyed.
+    let shared = unsafe { &*(delegate as *const Shared) };
+    let data = unsafe { &*video_frame };
+
+    let buffer: &[u8] = if data.buffer.is_null() || data.buffer_size == 0 {
+        &[]
+    } else {
+        unsafe { slice::from_raw_parts(data.buffer, data.buffer_size) }
+    };
+    let color_format = if data.color_format.is_null() {
+        ""
+    } else {
+        unsafe { CStr::from_ptr(data.color_format) }
+            .to_str()
+            .unwrap_or("")
+    };
+
+    let frame = VideoFrame {
+        participant_id: unsafe { participant_id(peer_id) },
+        buffer,
+        width: data.width.max(0) as u32,
+        height: data.height.max(0) as u32,
+        timestamp_us: data.timestamp_us,
+        color_format,
+    };
+    render(
+        &shared.renderers.video,
+        renderer_id,
+        "video",
+        frame,
+        |callback, frame| callback(frame),
+    );
+}
+
+/// Takes a string Daily Core allocated, and frees it.
+pub(crate) unsafe fn take_string(string: *const c_char) -> Option<String> {
+    if string.is_null() {
+        return None;
+    }
+    let owned = unsafe { CStr::from_ptr(string) }
+        .to_string_lossy()
+        .into_owned();
+    unsafe { sys::daily_core_string_free(string) };
+    Some(owned)
+}
+
+/// A source of audio to send to a call, e.g. as the microphone or a custom
+/// audio track. Write to it with [`write_frames()`](Self::write_frames).
+///
+/// Daily Core has no function to free an audio source, so it lives until the
+/// process exits: create one per track and reuse it.
+#[derive(Debug)]
+pub struct CustomAudioSource {
+    ptr: NonNull<sys::DailyAudioSource>,
+}
+
+// Daily Core's audio sources lock internally.
+unsafe impl Send for CustomAudioSource {}
+unsafe impl Sync for CustomAudioSource {}
+
+impl CustomAudioSource {
+    /// Creates an audio source that only sends what you write.
+    pub fn new() -> Self {
+        ensure_initialized();
+        let ptr = unsafe { sys::daily_core_context_create_custom_audio_source() };
+        Self {
+            ptr: NonNull::new(ptr).expect("Daily Core returned no audio source"),
+        }
+    }
+
+    /// Creates an audio source that sends silence while you aren't writing.
+    pub fn with_silence(sample_rate: u32, channels: usize) -> Self {
+        ensure_initialized();
+        let ptr = unsafe {
+            sys::daily_core_context_create_custom_audio_source_with_silence(
+                sample_rate as i32,
+                channels,
+            )
+        };
+        Self {
+            ptr: NonNull::new(ptr).expect("Daily Core returned no audio source"),
+        }
+    }
+
+    /// Writes 16-bit samples, interleaved if there's more than one channel.
+    ///
+    /// The samples are copied before this returns. The returned future
+    /// resolves, with the number of frames written, once they've been sent,
+    /// which paces the writes in real time. Drop it if you don't need to
+    /// wait.
+    ///
+    /// Write multiples of 10ms: the last 10ms chunk is only sent once it's
+    /// full.
+    pub fn write_frames(
+        &self,
+        samples: &[i16],
+        sample_rate: u32,
+        channels: usize,
+    ) -> Result<WriteFrames> {
+        let num_frames = frames_in(samples, channels)?;
+        let (sender, receiver) = oneshot::channel::<usize>();
+        // Daily Core calls on_frames_written exactly once, which frees this.
+        let target = Box::into_raw(Box::new(sender));
+        unsafe {
+            sys::daily_core_context_custom_audio_source_write_frames_async(
+                self.ptr.as_ptr(),
+                samples.as_ptr().cast(),
+                16,
+                sample_rate as i32,
+                channels,
+                num_frames,
+                0,
+                Some(on_frames_written),
+                target.cast(),
+            );
+        }
+        Ok(WriteFrames { receiver })
+    }
+
+    /// Writes 16-bit samples, interleaved if there's more than one channel,
+    /// and blocks until they've been sent. Returns the number of frames
+    /// written.
+    pub fn write_frames_blocking(
+        &self,
+        samples: &[i16],
+        sample_rate: u32,
+        channels: usize,
+    ) -> Result<usize> {
+        let num_frames = frames_in(samples, channels)?;
+        let written = unsafe {
+            sys::daily_core_context_custom_audio_source_write_frames_sync(
+                self.ptr.as_ptr(),
+                samples.as_ptr().cast(),
+                16,
+                sample_rate as i32,
+                channels,
+                num_frames,
+            )
+        };
+        Ok(written.max(0) as usize)
+    }
+}
+
+impl Default for CustomAudioSource {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+fn frames_in(samples: &[i16], channels: usize) -> Result<usize> {
+    if channels == 0 || !samples.len().is_multiple_of(channels) {
+        return Err(Error::InvalidArgument(format!(
+            "{} samples isn't a whole number of frames of {channels} channel(s)",
+            samples.len()
+        )));
+    }
+    Ok(samples.len() / channels)
+}
+
+unsafe extern "C" fn on_frames_written(
+    target: *mut sys::DailyRawAudioSenderDelegate,
+    _request_id: u64,
+    num_frames: usize,
+) {
+    let sender = unsafe { Box::from_raw(target as *mut oneshot::Sender<usize>) };
+    let _ = sender.send(num_frames);
+}
+
+/// Resolves, with the number of frames written, once the frames of a
+/// [`CustomAudioSource::write_frames()`] call have been sent.
+#[derive(Debug)]
+#[must_use = "the frames are sent even if this is dropped; await it to pace writes"]
+pub struct WriteFrames {
+    receiver: oneshot::Receiver<usize>,
+}
+
+impl Future for WriteFrames {
+    type Output = usize;
+
+    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<usize> {
+        Pin::new(&mut self.receiver)
+            .poll(cx)
+            .map(|result| result.unwrap_or(0))
+    }
+}
+
+/// An audio track that sends what's written to a [`CustomAudioSource`]. Add
+/// it to a call with [`CallClient::add_custom_audio_track()`](crate::CallClient::add_custom_audio_track),
+/// or use its [`id()`](Self::id) as the microphone's `customTrack` in the
+/// inputs.
+#[derive(Debug)]
+pub struct CustomAudioTrack {
+    ptr: NonNull<sys::DailyAudioTrack>,
+}
+
+unsafe impl Send for CustomAudioTrack {}
+unsafe impl Sync for CustomAudioTrack {}
+
+impl CustomAudioTrack {
+    pub fn new(source: &CustomAudioSource) -> Self {
+        let ptr = unsafe { sys::daily_core_context_create_custom_audio_track(source.ptr.as_ptr()) };
+        Self {
+            ptr: NonNull::new(ptr.cast_mut()).expect("Daily Core returned no audio track"),
+        }
+    }
+
+    /// The track ID, for the inputs settings.
+    pub fn id(&self) -> String {
+        unsafe {
+            take_string(sys::daily_core_context_custom_audio_track_id(
+                self.ptr.as_ptr(),
+            ))
+        }
+        .unwrap_or_default()
+    }
+
+    pub(crate) fn as_ptr(&self) -> *const c_void {
+        self.ptr.as_ptr().cast_const()
+    }
+}
+
+impl Drop for CustomAudioTrack {
+    fn drop(&mut self) {
+        unsafe { sys::daily_core_context_destroy_custom_audio_track(self.ptr.as_ptr()) };
+    }
+}
+
+/// A source of video to send to a call, as a custom video track. Write to it
+/// with [`write_frame()`](Self::write_frame).
+///
+/// Daily Core has no function to free a video source, so it lives until the
+/// process exits: create one per track and reuse it.
+#[derive(Debug)]
+pub struct CustomVideoSource {
+    ptr: NonNull<sys::DailyVideoSource>,
+}
+
+unsafe impl Send for CustomVideoSource {}
+unsafe impl Sync for CustomVideoSource {}
+
+impl CustomVideoSource {
+    pub fn new() -> Self {
+        ensure_initialized();
+        let ptr = unsafe { sys::daily_core_context_create_custom_video_source() };
+        Self {
+            ptr: NonNull::new(ptr).expect("Daily Core returned no video source"),
+        }
+    }
+
+    /// Writes a frame. The pixels are copied before this returns.
+    pub fn write_frame(&self, buffer: &[u8], width: u32, height: u32, color_format: ColorFormat) {
+        unsafe {
+            sys::daily_core_context_custom_video_source_write_frame(
+                self.ptr.as_ptr(),
+                buffer.as_ptr(),
+                buffer.len(),
+                width as i32,
+                height as i32,
+                color_format.as_cstr().as_ptr(),
+            );
+        }
+    }
+}
+
+impl Default for CustomVideoSource {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// A video track that sends what's written to a [`CustomVideoSource`]. Add it
+/// to a call with [`CallClient::add_custom_video_track()`](crate::CallClient::add_custom_video_track).
+#[derive(Debug)]
+pub struct CustomVideoTrack {
+    ptr: NonNull<sys::DailyVideoTrack>,
+}
+
+unsafe impl Send for CustomVideoTrack {}
+unsafe impl Sync for CustomVideoTrack {}
+
+impl CustomVideoTrack {
+    pub fn new(source: &CustomVideoSource) -> Self {
+        let ptr = unsafe { sys::daily_core_context_create_custom_video_track(source.ptr.as_ptr()) };
+        Self {
+            ptr: NonNull::new(ptr.cast_mut()).expect("Daily Core returned no video track"),
+        }
+    }
+
+    /// The track ID, for the inputs settings.
+    pub fn id(&self) -> String {
+        unsafe {
+            take_string(sys::daily_core_context_custom_video_track_id(
+                self.ptr.as_ptr(),
+            ))
+        }
+        .unwrap_or_default()
+    }
+
+    pub(crate) fn as_ptr(&self) -> *const c_void {
+        self.ptr.as_ptr().cast_const()
+    }
+}
+
+impl Drop for CustomVideoTrack {
+    fn drop(&mut self) {
+        unsafe { sys::daily_core_context_destroy_custom_video_track(self.ptr.as_ptr()) };
+    }
+}
+
+/// Converts a string argument for Daily Core.
+pub(crate) fn cstring(value: &str) -> Result<CString> {
+    CString::new(value)
+        .map_err(|_| Error::InvalidArgument(format!("{value:?} contains a NUL byte")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn replacing_a_renderer_drops_the_old_callback() {
+        let mut map = RendererMap::<dyn FnMut() + Send>::default();
+        map.insert(1, "p1", "microphone", Box::new(|| {}));
+        map.insert(2, "p1", "microphone", Box::new(|| {}));
+        map.insert(3, "p2", "microphone", Box::new(|| {}));
+        assert!(!map.by_id.contains_key(&1));
+        assert!(map.by_id.contains_key(&2));
+        assert!(map.by_id.contains_key(&3));
+    }
+
+    #[test]
+    fn panicking_renderer_is_removed() {
+        let map = Mutex::new(RendererMap::<dyn FnMut(u32) + Send>::default());
+        lock(&map).insert(1, "p1", "camera", Box::new(|_| panic!("boom")));
+        render(&map, 1, "video", 0, |callback, frame| callback(frame));
+        assert!(lock(&map).by_id.is_empty());
+        assert!(lock(&map).by_key.is_empty());
+    }
+
+    #[test]
+    fn frames_in_checks_channels() {
+        assert_eq!(frames_in(&[0; 320], 2), Ok(160));
+        assert!(frames_in(&[0; 3], 2).is_err());
+        assert!(frames_in(&[0; 4], 0).is_err());
+    }
+}

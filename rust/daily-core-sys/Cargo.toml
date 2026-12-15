@@ -1,0 +1,29 @@
+[package]
+name = "daily-core-sys"
+# The version of this crate is the version of the Daily Core SDK it downloads
+# and links (see `SDK_VERSION` in build.rs).
+version = "0.27.0"
+description = "Raw FFI bindings to Daily Core, the native library of the Daily C/C++ SDK"
+readme = "README.md"
+keywords = ["daily", "webrtc", "video", "audio", "ffi"]
+categories = ["external-ffi-bindings", "multimedia"]
+links = "daily_core"
+exclude = ["generate-bindings.sh", "update-sdk.sh"]
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[build-dependencies]
+# TLS with ring, which only needs a C compiler (aws-lc, ureq's default, also
+# needs CMake).
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+sha2 = "0.10"
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
+
+[package.metadata.docs.rs]
+# docs.rs has no network access, so build.rs doesn't download or link the
+# library there.
+targets = ["x86_64-unknown-linux-gnu"]

@@ -1,0 +1,91 @@
+name: rust
+
+# Builds and tests the Rust crates in rust/ on every supported platform, with
+# the SDK release daily-core-sys downloads. Also checks that the bindings match
+# include/daily_core.h when it's the same SDK version.
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+    working-directory: rust
+
+jobs:
+  test:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux x86_64
+            os: ubuntu-24.04
+          - name: Linux aarch64
+            os: ubuntu-24.04-arm
+          - name: macOS aarch64
+            os: macos-latest
+          - name: Windows x86_64
+            os: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Rust
+        run: rustup update stable && rustup default stable && rustup component add clippy
+
+      - name: Clippy
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Test
+        # --include-ignored runs the tests that need network access.
+        run: cargo test -- --include-ignored
+
+      - name: Build the examples
+        run: cargo build --examples
+
+  checks:
+    name: Formatting, docs and bindings
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Rust
+        run: rustup update stable && rustup default stable && rustup component add rustfmt
+
+      - name: Formatting
+        run: cargo fmt --check
+
+      - name: Docs, as docs.rs builds them
+        env:
+          DOCS_RS: "1"
+          RUSTDOCFLAGS: -D warnings
+        run: cargo doc --no-deps
+
+      - name: Minimum Rust version
+        run: |
+          msrv=$(sed -n 's/^rust-version = "\(.*\)"$/\1/p' Cargo.toml)
+          rustup toolchain install "$msrv" --profile minimal
+          cargo "+$msrv" check
+
+      - name: Bindings match include/daily_core.h
+        run: |
+          header_version=$(for part in MAJOR MINOR PATCH; do
+              sed -n "s/^#define DAILY_CORE_VERSION_$part \([0-9]*\)$/\1/p" ../include/daily_core_version.h
+          done | paste -sd.)
+          sdk_version=$(sed -n 's/^const SDK_VERSION: &str = "\(.*\)";$/\1/p' daily-core-sys/build.rs)
+          if [ "$header_version" != "$sdk_version" ]; then
+              echo "::notice::include/ is SDK $header_version and daily-core-sys is $sdk_version: run rust/daily-core-sys/update-sdk.sh $header_version once it's released."
+              exit 0
+          fi
+          sudo apt-get install -y libclang-dev
+          cargo install bindgen-cli --version 0.73.2 --locked
+          daily-core-sys/generate-bindings.sh
+          git diff --exit-code -- daily-core-sys/src/bindings.rs
