@@ -93,14 +93,29 @@ pub fn set_log_level(log_level: LogLevel) {
 
 /// Set once the Daily Core context is created. There's one per process, and
 /// it's never destroyed: destroying it while a call client exists would crash.
-static CONTEXT: OnceLock<()> = OnceLock::new();
+static CONTEXT: OnceLock<DeviceManager> = OnceLock::new();
+
+/// Daily Core's device manager, which handles getUserMedia() and the virtual
+/// devices. It lives as long as the context.
+struct DeviceManager(*mut sys::DailyDeviceManager);
+
+// Daily Core's device manager locks internally.
+unsafe impl Send for DeviceManager {}
+unsafe impl Sync for DeviceManager {}
 
 /// Initializes Daily with the default options, unless it already is.
 pub(crate) fn ensure_initialized() {
-    CONTEXT.get_or_init(|| create_context(&InitOptions::default()));
+    device_manager();
 }
 
-fn create_context(options: &InitOptions) {
+/// Daily Core's device manager, initializing Daily if needed.
+pub(crate) fn device_manager() -> *mut sys::DailyDeviceManager {
+    CONTEXT
+        .get_or_init(|| create_context(&InitOptions::default()))
+        .0
+}
+
+fn create_context(options: &InitOptions) -> DeviceManager {
     set_log_level(options.log_level);
 
     // The device manager handles getUserMedia() and device enumeration.
@@ -150,6 +165,7 @@ fn create_context(options: &InitOptions) {
     }
 
     tracing::debug!("initialized Daily Core {}", sys::DAILY_CORE_SDK_VERSION);
+    DeviceManager(device_manager)
 }
 
 unsafe extern "C" fn get_user_media(
@@ -206,10 +222,13 @@ unsafe extern "C" fn create_audio_device_module(
     }
 }
 
+/// The name of the selected microphone: a virtual microphone, or none.
 unsafe extern "C" fn get_audio_device(
-    _delegate: *mut sys::DailyRawWebRtcContextDelegate,
+    delegate: *mut sys::DailyRawWebRtcContextDelegate,
 ) -> *const c_char {
-    c"".as_ptr()
+    let selected =
+        unsafe { sys::daily_core_context_get_selected_microphone_device(delegate.cast()) };
+    crate::device::microphone_name(selected)
 }
 
 unsafe extern "C" fn set_audio_device(

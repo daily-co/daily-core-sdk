@@ -47,6 +47,11 @@
 //! video, write to a [`CustomAudioSource`] or [`CustomVideoSource`], and add a
 //! track for it to the call.
 //!
+//! Virtual devices look like real devices to Daily: a
+//! [`VirtualMicrophoneDevice`] or [`VirtualCameraDevice`] sends what you
+//! write, and a [`VirtualSpeakerDevice`] gives you the call's mixed audio.
+//! [`Vad`] detects speech.
+//!
 //! # Settings
 //!
 //! Settings, participants and event payloads are in [`types`], with the same
@@ -56,6 +61,7 @@
 
 mod client;
 mod context;
+mod device;
 mod error;
 mod event;
 mod media;
@@ -64,6 +70,9 @@ pub mod types;
 
 pub use client::CallClient;
 pub use context::{InitOptions, LogLevel, init, set_log_level};
+pub use device::{
+    ReadFrames, Vad, VirtualCameraDevice, VirtualMicrophoneDevice, VirtualSpeakerDevice,
+};
 pub use error::{Error, Result};
 pub use event::{CallStateError, Event, Events};
 pub use media::{

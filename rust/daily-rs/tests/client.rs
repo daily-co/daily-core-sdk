@@ -7,7 +7,10 @@
 
 use std::time::Duration;
 
-use daily::{CallClient, CallState, CustomAudioSource, CustomAudioTrack, Error, Event};
+use daily::{
+    CallClient, CallState, ColorFormat, CustomAudioSource, CustomAudioTrack, CustomVideoSource,
+    Error, Event, Vad, VirtualCameraDevice, VirtualMicrophoneDevice, VirtualSpeakerDevice,
+};
 
 #[test]
 fn new_client_is_initialized() {
@@ -111,4 +114,69 @@ async fn joining_a_room_that_does_not_exist_fails() {
         }
     }
     assert_eq!(states.last(), Some(&CallState::Left), "{states:?}");
+}
+
+#[test]
+fn frames_must_be_whole() {
+    assert_eq!(ColorFormat::Rgba.frame_size(4, 2), 32);
+    assert_eq!(ColorFormat::Rgb.frame_size(4, 2), 24);
+    // Odd sizes round the U and V planes up.
+    assert_eq!(ColorFormat::I420.frame_size(3, 3), 9 + 2 * 4);
+
+    let source = CustomVideoSource::new();
+    assert!(matches!(
+        source.write_frame(&[0; 31], 4, 2, ColorFormat::Rgba),
+        Err(Error::InvalidArgument(_))
+    ));
+    source
+        .write_frame(&[0; 32], 4, 2, ColorFormat::Rgba)
+        .unwrap();
+
+    let camera = VirtualCameraDevice::new("test-camera", 4, 2, ColorFormat::Rgb).unwrap();
+    assert_eq!(camera.name(), "test-camera");
+    assert!(matches!(
+        camera.write_frame(&[0; 23]),
+        Err(Error::InvalidArgument(_))
+    ));
+    camera.write_frame(&[0; 24]).unwrap();
+}
+
+#[test]
+fn devices_outside_a_call() {
+    // Nothing uses them, so writes and reads complete at once.
+    let microphone = VirtualMicrophoneDevice::new("idle-mic", 16000, 1).unwrap();
+    assert_eq!(microphone.write_frames_blocking(&[0; 160]).unwrap(), 0);
+    assert!(matches!(
+        VirtualMicrophoneDevice::new("stereo-mic", 16000, 2)
+            .unwrap()
+            .write_frames(&[0; 3]),
+        Err(Error::InvalidArgument(_))
+    ));
+
+    let speaker = VirtualSpeakerDevice::new("idle-speaker", 16000, 1).unwrap();
+    speaker.select().unwrap();
+    assert!(speaker.read_frames_blocking(160).is_empty());
+
+    let (client, _events) = CallClient::new().unwrap();
+    let devices = client.available_devices().unwrap();
+    assert!(devices.microphone.iter().any(|d| d.device_id == "idle-mic"));
+    assert!(
+        devices
+            .speaker
+            .iter()
+            .any(|d| d.device_id == "idle-speaker")
+    );
+}
+
+#[test]
+fn vad_analyzes_10ms() {
+    let mut vad = Vad::new(1000, 16000, 1).unwrap();
+    let silence = vad.analyze(&[0; 160]).unwrap();
+    assert!((0.0..=1.0).contains(&silence), "{silence}");
+
+    let mut stereo = Vad::new(1000, 16000, 2).unwrap();
+    assert!(matches!(
+        stereo.analyze(&[0; 3]),
+        Err(Error::InvalidArgument(_))
+    ));
 }

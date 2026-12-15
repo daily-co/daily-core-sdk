@@ -86,7 +86,8 @@ impl CameraInput {
         }
     }
 
-    /// Sends a camera device as the camera.
+    /// Sends a camera device, e.g. a
+    /// [`VirtualCameraDevice`](crate::VirtualCameraDevice), as the camera.
     pub fn device(device_id: impl Into<String>) -> Self {
         Self {
             is_enabled: Some(true),
@@ -175,7 +176,9 @@ impl MicrophoneInput {
         }
     }
 
-    /// Sends a microphone device as the microphone.
+    /// Sends a microphone device, e.g. a
+    /// [`VirtualMicrophoneDevice`](crate::VirtualMicrophoneDevice), as the
+    /// microphone.
     pub fn device(device_id: impl Into<String>) -> Self {
         Self {
             is_enabled: Some(true),

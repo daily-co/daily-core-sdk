@@ -69,6 +69,30 @@ pub enum ColorFormat {
 }
 
 impl ColorFormat {
+    /// The bytes of a `width` x `height` frame in this format.
+    pub fn frame_size(self, width: u32, height: u32) -> usize {
+        let (width, height) = (width as usize, height as usize);
+        match self {
+            Self::Abgr | Self::Argb | Self::Bgra | Self::Rgba => width * height * 4,
+            Self::Rgb => width * height * 3,
+            // Full-resolution Y, then quarter-resolution U and V.
+            Self::I420 => width * height + 2 * width.div_ceil(2) * height.div_ceil(2),
+        }
+    }
+
+    /// Fails unless `buffer` holds a whole frame: Daily Core reads a whole
+    /// frame from it.
+    pub(crate) fn check_frame(self, buffer: &[u8], width: u32, height: u32) -> Result<()> {
+        let size = self.frame_size(width, height);
+        if buffer.len() < size {
+            return Err(Error::InvalidArgument(format!(
+                "a {width}x{height} {self:?} frame is {size} bytes, not {}",
+                buffer.len()
+            )));
+        }
+        Ok(())
+    }
+
     pub(crate) fn as_cstr(self) -> &'static CStr {
         match self {
             Self::Abgr => c"ABGR",
@@ -491,7 +515,7 @@ fn frames_in(samples: &[i16], channels: usize) -> Result<usize> {
     Ok(samples.len() / channels)
 }
 
-unsafe extern "C" fn on_frames_written(
+pub(crate) unsafe extern "C" fn on_frames_written(
     target: *mut sys::DailyRawAudioSenderDelegate,
     _request_id: u64,
     num_frames: usize,
@@ -501,11 +525,24 @@ unsafe extern "C" fn on_frames_written(
 }
 
 /// Resolves, with the number of frames written, once the frames of a
-/// [`CustomAudioSource::write_frames()`] call have been sent.
+/// [`CustomAudioSource::write_frames()`] or
+/// [`VirtualMicrophoneDevice::write_frames()`](crate::VirtualMicrophoneDevice::write_frames)
+/// call have been sent.
 #[derive(Debug)]
 #[must_use = "the frames are sent even if this is dropped; await it to pace writes"]
 pub struct WriteFrames {
-    receiver: oneshot::Receiver<usize>,
+    pub(crate) receiver: oneshot::Receiver<usize>,
+}
+
+impl WriteFrames {
+    /// Blocks the current thread until the frames have been sent.
+    ///
+    /// # Panics
+    ///
+    /// Panics if called from inside an async runtime. Await it there.
+    pub fn wait(self) -> usize {
+        self.receiver.blocking_recv().unwrap_or(0)
+    }
 }
 
 impl Future for WriteFrames {
@@ -582,7 +619,17 @@ impl CustomVideoSource {
     }
 
     /// Writes a frame. The pixels are copied before this returns.
-    pub fn write_frame(&self, buffer: &[u8], width: u32, height: u32, color_format: ColorFormat) {
+    ///
+    /// Fails if `buffer` is smaller than a `width` x `height` frame in
+    /// `color_format`: see [`ColorFormat::frame_size()`].
+    pub fn write_frame(
+        &self,
+        buffer: &[u8],
+        width: u32,
+        height: u32,
+        color_format: ColorFormat,
+    ) -> Result<()> {
+        color_format.check_frame(buffer, width, height)?;
         unsafe {
             sys::daily_core_context_custom_video_source_write_frame(
                 self.ptr.as_ptr(),
@@ -593,6 +640,7 @@ impl CustomVideoSource {
                 color_format.as_cstr().as_ptr(),
             );
         }
+        Ok(())
     }
 }
 
