@@ -15,7 +15,7 @@ pub struct NetworkStats {
 
 /// How good the network is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "kebab-case")]
 #[non_exhaustive]
 pub enum NetworkThreshold {
     Good,
@@ -76,7 +76,7 @@ pub struct NetworkConnectionStatus {
 
 /// A connection to Daily's servers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "camelCase")]
 #[non_exhaustive]
 pub enum NetworkConnection {
     Signalling,

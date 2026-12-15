@@ -44,7 +44,7 @@ pub enum Event {
     AppMessage {
         #[serde(rename = "msgData")]
         message: Value,
-        /// The sender's session ID.
+        /// The sender's session ID, or `"api"` for Daily's REST API.
         from: String,
     },
     /// The devices changed, e.g. a virtual device was created. See

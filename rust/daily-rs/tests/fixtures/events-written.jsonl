@@ -26,3 +26,6 @@
 {"action": "transcription-started", "status": {"instanceId": "00000000-0000-4000-8000-000000000014", "language": "en", "model": "nova-3", "startedBy": "00000000-0000-4000-8000-000000000001", "transcriptId": "00000000-0000-4000-8000-000000000015"}}
 {"action": "transcription-stopped", "stoppedByError": false, "updatedBy": "00000000-0000-4000-8000-000000000001"}
 {"action": "transcription-updated", "update": {"instanceId": "00000000-0000-4000-8000-000000000014", "participants": ["00000000-0000-4000-8000-000000000003"], "updatedBy": "00000000-0000-4000-8000-000000000001"}}
+{"action": "network-quality-change", "quality": 30, "threshold": "very-low"}
+{"action": "network-connection-status-updated", "connection": "sendTransport", "event": "interrupted"}
+{"action": "network-connection-status-updated", "connection": "recvTransport", "event": "connected"}

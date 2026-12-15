@@ -7,8 +7,8 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
-/// The paths of the fields in `original` that are missing in `round_trip`.
-/// `null`, empty arrays and empty objects count as missing.
+/// The paths of the fields in `original` that are missing or different in
+/// `round_trip`. `null`, empty arrays and empty objects count as missing.
 pub fn dropped_fields(original: &Value, round_trip: &Value, path: &str, dropped: &mut Vec<String>) {
     match (original, round_trip) {
         (Value::Object(original), Value::Object(round_trip)) => {
@@ -28,7 +28,19 @@ pub fn dropped_fields(original: &Value, round_trip: &Value, path: &str, dropped:
                 dropped_fields(value, other, &format!("{path}[{i}]"), dropped);
             }
         }
-        _ => {}
+        (Value::Array(_) | Value::Object(_), _) => dropped.push(path.to_string()),
+        // An enum value daily-rs doesn't know reads as `Unknown`, which
+        // doesn't serialize back to the same value.
+        (Value::Number(original), Value::Number(round_trip)) => {
+            if original.as_f64() != round_trip.as_f64() {
+                dropped.push(path.to_string());
+            }
+        }
+        (original, round_trip) => {
+            if original != round_trip {
+                dropped.push(path.to_string());
+            }
+        }
     }
 }
 
@@ -47,6 +59,9 @@ pub fn check<T: Serialize + DeserializeOwned>(name: &str, json: &Value) -> T {
     let round_trip = serde_json::to_value(&typed).unwrap();
     let mut dropped = Vec::new();
     dropped_fields(json, &round_trip, "", &mut dropped);
-    assert!(dropped.is_empty(), "{name}: daily-rs drops {dropped:?}");
+    assert!(
+        dropped.is_empty(),
+        "{name}: daily-rs drops or changes {dropped:?}"
+    );
     typed
 }
