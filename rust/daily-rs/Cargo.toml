@@ -31,6 +31,7 @@ tokio = { version = "1", default-features = false, features = ["sync"] }
 tracing = "0.1"
 
 [dev-dependencies]
+hound = "3.5"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tracing = "0.1"

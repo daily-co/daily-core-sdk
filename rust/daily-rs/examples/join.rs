@@ -1,5 +1,6 @@
 //! Joins a Daily room, prints the call's events, and prints the audio level of
-//! each remote participant every second. Press Ctrl-C to leave.
+//! each remote participant every second. Type `ping` in the room's chat (in
+//! Daily Prebuilt) and it answers `pong`. Press Ctrl-C to leave.
 //!
 //! ```bash
 //! cargo run --example join -- https://YOUR_DOMAIN.daily.co/ROOM [TOKEN]
@@ -7,6 +8,7 @@
 
 use daily::types::{CameraInput, ClientSettings, InputSettings, MicrophoneInput};
 use daily::{AudioSource, CallClient, Event};
+use serde_json::Value;
 
 #[tokio::main]
 async fn main() -> daily::Result<()> {
@@ -44,6 +46,12 @@ async fn main() -> daily::Result<()> {
                 Some(Event::ParticipantLeft { participant, reason }) => {
                     println!("Participant left: {} ({reason:?})", participant.id);
                 }
+                Some(Event::AppMessage { message, from }) => {
+                    println!("App message from {from}: {message}");
+                    if chat_message(&message) == Some("ping") {
+                        client.send_prebuilt_chat_message("pong", Some("daily-rs"), None).await?;
+                    }
+                }
                 Some(Event::Error { message }) => eprintln!("Error: {message}"),
                 Some(event) => println!("{event:?}"),
                 None => break,
@@ -54,6 +62,14 @@ async fn main() -> daily::Result<()> {
     println!("Leaving...");
     client.leave().await?;
     Ok(())
+}
+
+/// The text of a Daily Prebuilt chat message.
+fn chat_message(message: &Value) -> Option<&str> {
+    if message["event"] != "chat-msg" {
+        return None;
+    }
+    message["message"].as_str()
 }
 
 /// Prints the participant's peak audio level once per second (100 frames).

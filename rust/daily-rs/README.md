@@ -66,8 +66,10 @@ The [repository](https://github.com/daily-co/daily-core-sdk/tree/main/rust/daily
 has more examples:
 
 - `join`: joins a room, prints the call's events and the audio level of each
-  remote participant.
-- `send_audio`: joins a room and sends a 440 Hz tone as the microphone.
+  remote participant, and answers `ping` in the chat with `pong`.
+- `play_wav`: plays a WAV file into a room as the microphone.
+- `record_wav`: records each participant to a WAV file.
+- `send_video`: sends an animated test pattern as the camera.
 - `echo_bot`: a bot that repeats what it hears, with a virtual speaker, a VAD
   and a virtual microphone.
 

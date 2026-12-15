@@ -160,9 +160,14 @@ See each example's README for Windows, cross-compiling and how to run it.
 Rust:
 
 - [join](./rust/daily-rs/examples/join.rs): joins a room, prints the call's
-  events and the audio level of each remote participant.
-- [send_audio](./rust/daily-rs/examples/send_audio.rs): joins a room and sends
-  a 440 Hz tone as the microphone.
+  events and the audio level of each remote participant, and answers `ping` in
+  the chat with `pong`.
+- [play_wav](./rust/daily-rs/examples/play_wav.rs): plays a WAV file into a
+  room as the microphone.
+- [record_wav](./rust/daily-rs/examples/record_wav.rs): records each
+  participant to a WAV file.
+- [send_video](./rust/daily-rs/examples/send_video.rs): sends an animated test
+  pattern as the camera.
 - [echo_bot](./rust/daily-rs/examples/echo_bot.rs): a bot that repeats what it
   hears, with a virtual speaker, a VAD and a virtual microphone.
 
