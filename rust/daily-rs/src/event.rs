@@ -256,8 +256,13 @@ fn is_known_action(action: &str) -> bool {
 ///
 /// Read them with [`recv()`](Events::recv) in async code,
 /// [`blocking_recv()`](Events::blocking_recv) from a thread, or as a
-/// [`Stream`](futures_core::Stream). Events are buffered until you read them.
-/// They end, with `None`, when the client is released.
+/// [`Stream`](futures_core::Stream). They end, with `None`, when the client
+/// is released.
+///
+/// Events are buffered until you read them, with no limit: keep reading
+/// them, or drop the `Events` if you don't need them. An app that keeps it
+/// but stops reading grows its memory with every event, e.g. the audio
+/// levels and network stats Daily Core sends regularly.
 #[derive(Debug)]
 pub struct Events {
     receiver: mpsc::UnboundedReceiver<Event>,

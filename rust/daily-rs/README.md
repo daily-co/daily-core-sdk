@@ -63,6 +63,10 @@ cargo run --example echo_bot -- https://YOUR_DOMAIN.daily.co/ROOM
   It works with any async runtime, and `Request::wait()` blocks for code that
   isn't async.
 - **Events**: arrive in order on the `Events` returned by `CallClient::new()`.
+  They're buffered until you read them, with no limit: keep reading them, or
+  drop the `Events` if you don't need them.
+- **Releasing the client**: dropping the `CallClient` (or calling
+  `release()`) blocks until Daily Core has stopped it. Leave the call first.
 - **Audio and video**: renderer callbacks get each frame borrowed from Daily
   Core, without a copy, on a Daily Core thread for that renderer. Keep them
   short and copy what you need to keep.

@@ -139,7 +139,11 @@ unsafe impl Send for RawClient {}
 /// an `Arc`.
 ///
 /// Dropping it, or calling [`release()`](Self::release), destroys the client.
-/// Leave the call first.
+/// Leave the call first. Destroying it blocks until Daily Core has stopped
+/// the client, so in async code, dropping the last `CallClient` blocks that
+/// runtime thread meanwhile: drop it, or call `release()`, from
+/// [`spawn_blocking()`](https://docs.rs/tokio/latest/tokio/task/fn.spawn_blocking.html)
+/// if that matters.
 pub struct CallClient {
     raw: Mutex<Option<RawClient>>,
     shared: Arc<Shared>,
@@ -225,7 +229,8 @@ impl CallClient {
     /// with [`Error::Released`]. Does nothing if the client is already
     /// released.
     ///
-    /// Blocks until Daily Core has stopped the client. Leave the call first:
+    /// Blocks until Daily Core has stopped the client, so in async code it
+    /// blocks the runtime thread meanwhile. Leave the call first:
     /// `client.leave().await`.
     pub fn release(&self) {
         let Some(raw) = lock(&self.raw).take() else {
