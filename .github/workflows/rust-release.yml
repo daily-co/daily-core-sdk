@@ -26,6 +26,8 @@ defaults:
 jobs:
   update:
     name: Update daily-core-sys
+    # Only SDK releases (v0.28.0), not crate tags like daily-rs-v0.1.0.
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.release.tag_name, 'v')
     runs-on: ubuntu-24.04
     env:
       VERSION: ${{ inputs.version || github.event.release.tag_name }}
