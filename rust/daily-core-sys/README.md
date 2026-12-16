@@ -4,7 +4,8 @@ Raw FFI bindings to Daily Core, the native library of the
 [Daily Core SDK](https://github.com/daily-co/daily-core-sdk). For a safe Rust
 API, use [`daily-rs`](https://crates.io/crates/daily-rs).
 
-The version of this crate is the version of the SDK it links.
+This crate has the same version as the Daily Core SDK. For its changes, see the
+[Daily Core SDK CHANGELOG](https://github.com/daily-co/daily-core-sdk/blob/main/CHANGELOG.md).
 
 ## The library
 
@@ -48,8 +49,9 @@ Windows) folder of the `DEP_DAILY_CORE_ROOT` environment variable.
 
 When a release is published, the `rust-release` workflow runs `update-sdk.sh`,
 tests the crates and opens a pull request. Bump the daily-rs version in that
-pull request, since a new daily-core-sys is a breaking change for it. After
-it's merged, publish daily-core-sys and then daily-rs.
+pull request, since a new daily-core-sys is a breaking change for it, and add
+the new version to daily-rs's `CHANGELOG.md`. After it's merged, publish
+daily-core-sys and then daily-rs.
 
 To run the update by hand, after the release is published and from a checkout
 of its headers:
