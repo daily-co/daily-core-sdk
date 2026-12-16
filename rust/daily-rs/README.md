@@ -50,10 +50,17 @@ async fn main() -> daily::Result<()> {
     while let Some(event) = events.recv().await {
         if let Event::ParticipantJoined { participant } = event {
             client
-                .set_audio_renderer(&participant.id, AudioSource::Microphone, 16000, |frame| {
-                    // 10ms of 16-bit samples, borrowed from Daily Core.
-                    let _samples: &[i16] = frame.samples();
-                })
+                .set_audio_renderer(
+                    &participant.id,
+                    AudioSource::Microphone,
+                    16000,
+                    // Each 10ms, as Daily Core delivers it.
+                    None,
+                    |frame| {
+                        // 10ms of 16-bit samples.
+                        let _samples: &[i16] = frame.samples();
+                    },
+                )
                 .await?;
         }
     }

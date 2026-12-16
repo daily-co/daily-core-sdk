@@ -5,6 +5,7 @@ use std::ptr::{self, NonNull};
 use std::slice;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use daily_core_sys as sys;
 use serde::Serialize;
@@ -17,7 +18,7 @@ use crate::error::{Error, Result};
 use crate::event::{Event, Events};
 use crate::media::{
     self, AudioFrame, AudioSource, ColorFormat, CustomAudioTrack, CustomVideoTrack, Renderers,
-    VideoFrame, VideoSource, cstring, take_string,
+    VideoFrame, VideoSource, chunks_of_10ms, collect_audio, cstring, take_string,
 };
 use crate::request::{Completion, Request, completion_result, typed, unit};
 use crate::types::{
@@ -156,6 +157,11 @@ macro_rules! args {
             Err(err) => return Request::ready(Err(err), |_| unreachable!()),
         }
     };
+}
+
+/// A duration in whole milliseconds, as Daily Core takes intervals.
+fn millis(duration: Duration) -> u64 {
+    u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
 }
 
 fn opt_cstring(value: Option<&str>) -> Result<Option<CString>> {
@@ -560,9 +566,13 @@ impl CallClient {
 
     // Renderers
 
-    /// Calls `callback` with each 10ms of a participant's audio, resampled to
-    /// `sample_rate`. Replaces the participant's previous renderer for the
+    /// Calls `callback` with a participant's audio every `interval`, resampled
+    /// to `sample_rate`. Replaces the participant's previous renderer for the
     /// same source.
+    ///
+    /// Daily Core delivers audio 10ms at a time, which `None` passes on as it
+    /// comes, without a copy. Otherwise `interval` is a positive multiple of
+    /// 10ms, and daily-rs collects the audio before calling back.
     ///
     /// The callback runs on a Daily Core thread for this renderer, with audio
     /// borrowed for the length of the call: keep it short, and copy what you
@@ -573,17 +583,23 @@ impl CallClient {
         participant_id: &str,
         source: AudioSource,
         sample_rate: u32,
+        interval: Option<Duration>,
         callback: F,
     ) -> Request<()>
     where
         F: FnMut(AudioFrame<'_>) + Send + 'static,
     {
-        let (participant, source_name) = args!(cstring(participant_id), cstring(source.as_str()));
+        let (participant, source_name, chunks) = args!(
+            cstring(participant_id),
+            cstring(source.as_str()),
+            interval.map_or(Ok(1), chunks_of_10ms)
+        );
         // Registered first, so the first frames find it.
-        let renderer_id =
-            self.shared
-                .renderers
-                .add_audio(participant_id, source.as_str(), Box::new(callback));
+        let renderer_id = self.shared.renderers.add_audio(
+            participant_id,
+            source.as_str(),
+            collect_audio(chunks, callback),
+        );
         self.request(unit, |raw, id| unsafe {
             sys::daily_core_call_client_set_participant_audio_renderer(
                 raw,
@@ -674,8 +690,13 @@ impl CallClient {
 
     // Audio levels
 
-    /// Starts sending remote participants' audio levels every `interval_ms`.
-    pub fn start_remote_participants_audio_level_observer(&self, interval_ms: u64) -> Request<()> {
+    /// Starts sending remote participants' audio levels every `interval`, in
+    /// whole milliseconds.
+    pub fn start_remote_participants_audio_level_observer(
+        &self,
+        interval: Duration,
+    ) -> Request<()> {
+        let interval_ms = millis(interval);
         self.request(unit, |raw, id| unsafe {
             sys::daily_core_call_client_start_remote_participants_audio_level_observer(
                 raw,
@@ -693,8 +714,10 @@ impl CallClient {
         })
     }
 
-    /// Starts sending the local audio level every `interval_ms`.
-    pub fn start_local_audio_level_observer(&self, interval_ms: u64) -> Request<()> {
+    /// Starts sending the local audio level every `interval`, in whole
+    /// milliseconds.
+    pub fn start_local_audio_level_observer(&self, interval: Duration) -> Request<()> {
+        let interval_ms = millis(interval);
         self.request(unit, |raw, id| unsafe {
             sys::daily_core_call_client_start_local_audio_level_observer(raw, id, interval_ms)
         })

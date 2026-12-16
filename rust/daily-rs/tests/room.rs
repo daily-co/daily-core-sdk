@@ -239,13 +239,21 @@ async fn two_clients_in_a_room() {
 
     let audio_peak = Arc::new(AtomicU32::new(0));
     alice
-        .set_audio_renderer(&bob_id, AudioSource::Microphone, SAMPLE_RATE, {
-            let audio_peak = audio_peak.clone();
-            move |frame| {
-                assert_eq!(frame.sample_rate(), SAMPLE_RATE);
-                audio_peak.fetch_max(peak(frame.samples()) as u32, Ordering::Relaxed);
-            }
-        })
+        .set_audio_renderer(
+            &bob_id,
+            AudioSource::Microphone,
+            SAMPLE_RATE,
+            Some(Duration::from_millis(20)),
+            {
+                let audio_peak = audio_peak.clone();
+                move |frame| {
+                    assert_eq!(frame.sample_rate(), SAMPLE_RATE);
+                    // 20ms, collected from Daily Core's 10ms.
+                    assert_eq!(frame.num_frames(), SAMPLE_RATE as usize / 50);
+                    audio_peak.fetch_max(peak(frame.samples()) as u32, Ordering::Relaxed);
+                }
+            },
+        )
         .await
         .unwrap();
     let video_frames = Arc::new(AtomicUsize::new(0));
@@ -273,7 +281,7 @@ async fn two_clients_in_a_room() {
     // Bob receives Alice's virtual microphone.
 
     let mic_peak = Arc::new(AtomicU32::new(0));
-    bob.set_audio_renderer(&alice_id, AudioSource::Microphone, SAMPLE_RATE, {
+    bob.set_audio_renderer(&alice_id, AudioSource::Microphone, SAMPLE_RATE, None, {
         let mic_peak = mic_peak.clone();
         move |frame| {
             mic_peak.fetch_max(peak(frame.samples()) as u32, Ordering::Relaxed);
@@ -393,9 +401,12 @@ async fn two_clients_in_a_room() {
 
     // Stats and devices.
 
-    alice.start_local_audio_level_observer(200).await.unwrap();
     alice
-        .start_remote_participants_audio_level_observer(200)
+        .start_local_audio_level_observer(Duration::from_millis(200))
+        .await
+        .unwrap();
+    alice
+        .start_remote_participants_audio_level_observer(Duration::from_millis(200))
         .await
         .unwrap();
     let levels = wait_for(&mut alice_events, |event| match event {
