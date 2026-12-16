@@ -10,6 +10,7 @@ use std::collections::HashMap;
 use std::error::Error;
 use std::fs::File;
 use std::io::BufWriter;
+use std::time::Duration;
 
 use daily::types::{CameraInput, ClientSettings, InputSettings, MicrophoneInput};
 use daily::{AudioSource, CallClient, Event};
@@ -130,6 +131,8 @@ async fn record(
             &participant_id.clone(),
             AudioSource::Microphone,
             SAMPLE_RATE,
+            // 100ms at a time, so fewer messages go through the channel.
+            Duration::from_millis(100),
             // The samples are only borrowed for the call, so they're copied.
             move |frame| {
                 let _ = audio.send(Audio {

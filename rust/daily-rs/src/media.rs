@@ -11,6 +11,7 @@ use std::slice;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::task::{Context, Poll};
+use std::time::Duration;
 
 use daily_core_sys as sys;
 use tokio::sync::oneshot;
@@ -106,10 +107,11 @@ impl ColorFormat {
     }
 }
 
-/// Audio from a participant: 10ms of 16-bit samples.
+/// Audio from a participant: a renderer's interval of 16-bit samples.
 ///
-/// The samples are borrowed from Daily Core for the length of the renderer
-/// callback. Copy them if you need them afterwards.
+/// The samples are borrowed for the length of the renderer callback: from
+/// Daily Core, or for longer intervals, from where daily-rs collects them.
+/// Copy them if you need them afterwards.
 #[derive(Debug, Clone, Copy)]
 pub struct AudioFrame<'a> {
     participant_id: &'a str,
@@ -278,6 +280,42 @@ impl Renderers {
         lock(&self.audio).clear();
         lock(&self.video).clear();
     }
+}
+
+/// The 10ms chunks of audio in an audio renderer's `interval`.
+pub(crate) fn chunks_of_10ms(interval: Duration) -> Result<usize> {
+    let chunk = Duration::from_millis(10);
+    if interval.is_zero() || !interval.as_nanos().is_multiple_of(chunk.as_nanos()) {
+        return Err(Error::InvalidArgument(format!(
+            "audio renderer interval {interval:?} isn't a positive multiple of 10ms"
+        )));
+    }
+    Ok((interval.as_nanos() / chunk.as_nanos()) as usize)
+}
+
+/// Wraps an audio renderer callback to call it with `chunks` of Daily Core's
+/// 10ms frames at a time. One chunk needs no copy.
+pub(crate) fn collect_audio<F>(chunks: usize, mut callback: F) -> Box<AudioCallback>
+where
+    F: FnMut(AudioFrame<'_>) + Send + 'static,
+{
+    if chunks == 1 {
+        return Box::new(callback);
+    }
+    let mut samples = Vec::new();
+    let mut collected = 0;
+    Box::new(move |frame: AudioFrame<'_>| {
+        samples.extend_from_slice(frame.samples);
+        collected += 1;
+        if collected == chunks {
+            callback(AudioFrame {
+                samples: &samples,
+                ..frame
+            });
+            samples.clear();
+            collected = 0;
+        }
+    })
 }
 
 /// Calls a renderer callback. A callback that panics is removed, so it isn't
@@ -741,6 +779,36 @@ pub(crate) fn cstring(value: &str) -> Result<CString> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn audio_is_collected_for_the_interval() {
+        assert_eq!(chunks_of_10ms(Duration::from_millis(10)).unwrap(), 1);
+        assert_eq!(chunks_of_10ms(Duration::from_secs(1)).unwrap(), 100);
+        for interval in [Duration::ZERO, Duration::from_millis(15)] {
+            assert!(matches!(
+                chunks_of_10ms(interval),
+                Err(Error::InvalidArgument(_))
+            ));
+        }
+
+        let calls = Arc::new(Mutex::new(Vec::new()));
+        let mut callback = collect_audio(2, {
+            let calls = calls.clone();
+            move |frame| calls.lock().unwrap().push(frame.samples().to_vec())
+        });
+        for n in 1..=5 {
+            callback(AudioFrame {
+                participant_id: "p1",
+                samples: &[n; 160],
+                sample_rate: 16000,
+                channels: 1,
+            });
+        }
+        let calls = calls.lock().unwrap();
+        assert_eq!(calls.len(), 2);
+        assert_eq!(calls[0], [[1; 160], [2; 160]].concat());
+        assert_eq!(calls[1], [[3; 160], [4; 160]].concat());
+    }
 
     #[test]
     fn writes_are_padded_to_10ms() {

@@ -5,6 +5,7 @@ use std::ptr::{self, NonNull};
 use std::slice;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use daily_core_sys as sys;
 use serde::Serialize;
@@ -17,7 +18,7 @@ use crate::error::{Error, Result};
 use crate::event::{Event, Events};
 use crate::media::{
     self, AudioFrame, AudioSource, ColorFormat, CustomAudioTrack, CustomVideoTrack, Renderers,
-    VideoFrame, VideoSource, cstring, take_string,
+    VideoFrame, VideoSource, chunks_of_10ms, collect_audio, cstring, take_string,
 };
 use crate::request::{Completion, Request, completion_result, typed, unit};
 use crate::types::{
@@ -560,9 +561,13 @@ impl CallClient {
 
     // Renderers
 
-    /// Calls `callback` with each 10ms of a participant's audio, resampled to
-    /// `sample_rate`. Replaces the participant's previous renderer for the
+    /// Calls `callback` with a participant's audio every `interval`, resampled
+    /// to `sample_rate`. Replaces the participant's previous renderer for the
     /// same source.
+    ///
+    /// `interval` is a positive multiple of 10ms, the audio Daily Core
+    /// delivers at a time. For longer intervals, daily-rs collects it before
+    /// calling back.
     ///
     /// The callback runs on a Daily Core thread for this renderer, with audio
     /// borrowed for the length of the call: keep it short, and copy what you
@@ -573,17 +578,23 @@ impl CallClient {
         participant_id: &str,
         source: AudioSource,
         sample_rate: u32,
+        interval: Duration,
         callback: F,
     ) -> Request<()>
     where
         F: FnMut(AudioFrame<'_>) + Send + 'static,
     {
-        let (participant, source_name) = args!(cstring(participant_id), cstring(source.as_str()));
+        let (participant, source_name, chunks) = args!(
+            cstring(participant_id),
+            cstring(source.as_str()),
+            chunks_of_10ms(interval)
+        );
         // Registered first, so the first frames find it.
-        let renderer_id =
-            self.shared
-                .renderers
-                .add_audio(participant_id, source.as_str(), Box::new(callback));
+        let renderer_id = self.shared.renderers.add_audio(
+            participant_id,
+            source.as_str(),
+            collect_audio(chunks, callback),
+        );
         self.request(unit, |raw, id| unsafe {
             sys::daily_core_call_client_set_participant_audio_renderer(
                 raw,

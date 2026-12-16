@@ -6,6 +6,8 @@
 //! cargo run --example join -- https://YOUR_DOMAIN.daily.co/ROOM [TOKEN]
 //! ```
 
+use std::time::Duration;
+
 use daily::types::{CameraInput, ClientSettings, InputSettings, MicrophoneInput};
 use daily::{AudioSource, CallClient, Event};
 use serde_json::Value;
@@ -78,29 +80,20 @@ fn chat_message(message: &Value) -> Option<&str> {
     message["message"].as_str()
 }
 
-/// Prints the participant's peak audio level once per second (100 frames).
+/// Prints the participant's peak audio level once per second.
 async fn print_audio_level(client: &CallClient, participant_id: &str) -> daily::Result<()> {
-    let mut frames = 0;
-    let mut peak = 0i16;
     client
         .set_audio_renderer(
             participant_id,
             AudioSource::Microphone,
             16000,
-            // Called with every 10ms of audio, on a Daily Core thread: keep it
-            // short.
-            move |frame| {
-                peak = frame
-                    .samples()
-                    .iter()
-                    .fold(peak, |peak, s| peak.max(s.saturating_abs()));
-                frames += 1;
-                if frames == 100 {
-                    let level = f32::from(peak) / f32::from(i16::MAX);
-                    println!("{}: peak {level:.2}", frame.participant_id());
-                    frames = 0;
-                    peak = 0;
-                }
+            Duration::from_secs(1),
+            // Called with each second of audio, on a Daily Core thread: keep
+            // it short.
+            |frame| {
+                let peak = frame.samples().iter().map(|s| s.saturating_abs()).max();
+                let level = f32::from(peak.unwrap_or(0)) / f32::from(i16::MAX);
+                println!("{}: peak {level:.2}", frame.participant_id());
             },
         )
         .await
