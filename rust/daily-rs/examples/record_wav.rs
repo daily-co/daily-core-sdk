@@ -132,7 +132,7 @@ async fn record(
             AudioSource::Microphone,
             SAMPLE_RATE,
             // 100ms at a time, so fewer messages go through the channel.
-            Duration::from_millis(100),
+            Some(Duration::from_millis(100)),
             // The samples are only borrowed for the call, so they're copied.
             move |frame| {
                 let _ = audio.send(Audio {

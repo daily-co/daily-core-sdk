@@ -243,7 +243,7 @@ async fn two_clients_in_a_room() {
             &bob_id,
             AudioSource::Microphone,
             SAMPLE_RATE,
-            Duration::from_millis(20),
+            Some(Duration::from_millis(20)),
             {
                 let audio_peak = audio_peak.clone();
                 move |frame| {
@@ -281,8 +281,7 @@ async fn two_clients_in_a_room() {
     // Bob receives Alice's virtual microphone.
 
     let mic_peak = Arc::new(AtomicU32::new(0));
-    let ten_ms = Duration::from_millis(10);
-    bob.set_audio_renderer(&alice_id, AudioSource::Microphone, SAMPLE_RATE, ten_ms, {
+    bob.set_audio_renderer(&alice_id, AudioSource::Microphone, SAMPLE_RATE, None, {
         let mic_peak = mic_peak.clone();
         move |frame| {
             mic_peak.fetch_max(peak(frame.samples()) as u32, Ordering::Relaxed);

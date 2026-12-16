@@ -87,7 +87,7 @@ async fn print_audio_level(client: &CallClient, participant_id: &str) -> daily::
             participant_id,
             AudioSource::Microphone,
             16000,
-            Duration::from_secs(1),
+            Some(Duration::from_secs(1)),
             // Called with each second of audio, on a Daily Core thread: keep
             // it short.
             |frame| {

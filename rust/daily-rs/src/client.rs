@@ -565,9 +565,9 @@ impl CallClient {
     /// to `sample_rate`. Replaces the participant's previous renderer for the
     /// same source.
     ///
-    /// `interval` is a positive multiple of 10ms, the audio Daily Core
-    /// delivers at a time. For longer intervals, daily-rs collects it before
-    /// calling back.
+    /// Daily Core delivers audio 10ms at a time, which `None` passes on as it
+    /// comes, without a copy. Otherwise `interval` is a positive multiple of
+    /// 10ms, and daily-rs collects the audio before calling back.
     ///
     /// The callback runs on a Daily Core thread for this renderer, with audio
     /// borrowed for the length of the call: keep it short, and copy what you
@@ -578,7 +578,7 @@ impl CallClient {
         participant_id: &str,
         source: AudioSource,
         sample_rate: u32,
-        interval: Duration,
+        interval: Option<Duration>,
         callback: F,
     ) -> Request<()>
     where
@@ -587,7 +587,7 @@ impl CallClient {
         let (participant, source_name, chunks) = args!(
             cstring(participant_id),
             cstring(source.as_str()),
-            chunks_of_10ms(interval)
+            interval.map_or(Ok(1), chunks_of_10ms)
         );
         // Registered first, so the first frames find it.
         let renderer_id = self.shared.renderers.add_audio(
