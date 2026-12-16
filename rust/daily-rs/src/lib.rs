@@ -53,9 +53,12 @@
 //!
 //! [`CallClient::set_audio_renderer()`] and
 //! [`CallClient::set_video_renderer()`] call a function with each audio or
-//! video frame, borrowed from Daily Core without a copy. To send audio and
-//! video, write to a [`CustomAudioSource`] or [`CustomVideoSource`], and add a
-//! track for it to the call.
+//! video frame, borrowed for the length of the call. Video frames, and audio
+//! at Daily Core's 10ms, come from Daily Core without a copy; audio at a
+//! longer interval is collected first.
+//!
+//! To send audio and video, write to a [`CustomAudioSource`] or
+//! [`CustomVideoSource`], and add a track for it to the call.
 //!
 //! Virtual devices look like real devices to Daily: a
 //! [`VirtualMicrophoneDevice`] or [`VirtualCameraDevice`] sends what you

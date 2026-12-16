@@ -8,8 +8,9 @@
 use std::time::Duration;
 
 use daily::{
-    CallClient, CallState, ColorFormat, CustomAudioSource, CustomAudioTrack, CustomVideoSource,
-    Error, Event, Vad, VirtualCameraDevice, VirtualMicrophoneDevice, VirtualSpeakerDevice,
+    AudioSource, CallClient, CallState, ColorFormat, CustomAudioSource, CustomAudioTrack,
+    CustomVideoSource, Error, Event, Vad, VirtualCameraDevice, VirtualMicrophoneDevice,
+    VirtualSpeakerDevice,
 };
 
 #[test]
@@ -61,6 +62,27 @@ fn invalid_argument_fails_without_sending() {
         client.set_user_name("bad\0name").wait(),
         Err(Error::InvalidArgument(_))
     ));
+    // Daily Core would turn an interval of 0 into its default.
+    for interval in [Duration::ZERO, Duration::from_micros(999)] {
+        assert!(matches!(
+            client.start_local_audio_level_observer(interval).wait(),
+            Err(Error::InvalidArgument(_))
+        ));
+        assert!(matches!(
+            client
+                .start_remote_participants_audio_level_observer(interval)
+                .wait(),
+            Err(Error::InvalidArgument(_))
+        ));
+    }
+    let renderer = client.set_audio_renderer(
+        "someone",
+        AudioSource::Microphone,
+        16000,
+        Some(Duration::from_millis(15)),
+        |_| {},
+    );
+    assert!(matches!(renderer.wait(), Err(Error::InvalidArgument(_))));
 }
 
 #[test]

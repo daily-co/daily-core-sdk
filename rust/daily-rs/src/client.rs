@@ -159,9 +159,16 @@ macro_rules! args {
     };
 }
 
-/// A duration in whole milliseconds, as Daily Core takes intervals.
-fn millis(duration: Duration) -> u64 {
-    u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
+/// An audio level observer's interval, in the whole milliseconds Daily Core
+/// takes. Daily Core turns 0 into its default, so it's rejected here.
+fn observer_interval_ms(interval: Duration) -> Result<u64> {
+    match u64::try_from(interval.as_millis()) {
+        Ok(0) => Err(Error::InvalidArgument(format!(
+            "audio level observer interval {interval:?} is under 1ms"
+        ))),
+        Ok(ms) => Ok(ms),
+        Err(_) => Ok(u64::MAX),
+    }
 }
 
 fn opt_cstring(value: Option<&str>) -> Result<Option<CString>> {
@@ -572,7 +579,9 @@ impl CallClient {
     ///
     /// Daily Core delivers audio 10ms at a time, which `None` passes on as it
     /// comes, without a copy. Otherwise `interval` is a positive multiple of
-    /// 10ms, and daily-rs collects the audio before calling back.
+    /// 10ms, and daily-rs collects the audio before calling back. Audio
+    /// collected toward the next callback is dropped when the renderer is
+    /// replaced or the client leaves.
     ///
     /// The callback runs on a Daily Core thread for this renderer, with audio
     /// borrowed for the length of the call: keep it short, and copy what you
@@ -691,12 +700,12 @@ impl CallClient {
     // Audio levels
 
     /// Starts sending remote participants' audio levels every `interval`, in
-    /// whole milliseconds.
+    /// whole milliseconds. Fails if it's under 1ms.
     pub fn start_remote_participants_audio_level_observer(
         &self,
         interval: Duration,
     ) -> Request<()> {
-        let interval_ms = millis(interval);
+        let (interval_ms,) = args!(observer_interval_ms(interval));
         self.request(unit, |raw, id| unsafe {
             sys::daily_core_call_client_start_remote_participants_audio_level_observer(
                 raw,
@@ -715,9 +724,9 @@ impl CallClient {
     }
 
     /// Starts sending the local audio level every `interval`, in whole
-    /// milliseconds.
+    /// milliseconds. Fails if it's under 1ms.
     pub fn start_local_audio_level_observer(&self, interval: Duration) -> Request<()> {
-        let interval_ms = millis(interval);
+        let (interval_ms,) = args!(observer_interval_ms(interval));
         self.request(unit, |raw, id| unsafe {
             sys::daily_core_call_client_start_local_audio_level_observer(raw, id, interval_ms)
         })
