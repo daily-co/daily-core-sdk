@@ -159,6 +159,11 @@ macro_rules! args {
     };
 }
 
+/// A duration in whole milliseconds, as Daily Core takes intervals.
+fn millis(duration: Duration) -> u64 {
+    u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
+}
+
 fn opt_cstring(value: Option<&str>) -> Result<Option<CString>> {
     value.map(cstring).transpose()
 }
@@ -685,8 +690,13 @@ impl CallClient {
 
     // Audio levels
 
-    /// Starts sending remote participants' audio levels every `interval_ms`.
-    pub fn start_remote_participants_audio_level_observer(&self, interval_ms: u64) -> Request<()> {
+    /// Starts sending remote participants' audio levels every `interval`, in
+    /// whole milliseconds.
+    pub fn start_remote_participants_audio_level_observer(
+        &self,
+        interval: Duration,
+    ) -> Request<()> {
+        let interval_ms = millis(interval);
         self.request(unit, |raw, id| unsafe {
             sys::daily_core_call_client_start_remote_participants_audio_level_observer(
                 raw,
@@ -704,8 +714,10 @@ impl CallClient {
         })
     }
 
-    /// Starts sending the local audio level every `interval_ms`.
-    pub fn start_local_audio_level_observer(&self, interval_ms: u64) -> Request<()> {
+    /// Starts sending the local audio level every `interval`, in whole
+    /// milliseconds.
+    pub fn start_local_audio_level_observer(&self, interval: Duration) -> Request<()> {
+        let interval_ms = millis(interval);
         self.request(unit, |raw, id| unsafe {
             sys::daily_core_call_client_start_local_audio_level_observer(raw, id, interval_ms)
         })

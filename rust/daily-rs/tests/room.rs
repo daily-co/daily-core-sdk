@@ -401,9 +401,12 @@ async fn two_clients_in_a_room() {
 
     // Stats and devices.
 
-    alice.start_local_audio_level_observer(200).await.unwrap();
     alice
-        .start_remote_participants_audio_level_observer(200)
+        .start_local_audio_level_observer(Duration::from_millis(200))
+        .await
+        .unwrap();
+    alice
+        .start_remote_participants_audio_level_observer(Duration::from_millis(200))
         .await
         .unwrap();
     let levels = wait_for(&mut alice_events, |event| match event {
