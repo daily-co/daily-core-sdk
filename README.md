@@ -142,15 +142,15 @@ field.
 
 C++:
 
-- [c++-audio-mirror](./examples/c++-audio-mirror): joins a room and sends the
-  audio of the first participant who joins back to the room.
-- [c++-custom-tracks](./examples/c++-custom-tracks): sends and receives custom
-  audio tracks.
+- [audio-mirror](./examples/audio-mirror): joins a room and sends the audio of
+  the first participant who joins back to the room.
+- [custom-tracks](./examples/custom-tracks): sends and receives custom audio
+  tracks.
 
 The examples find the SDK they're in, so you can build them right away:
 
 ```bash
-cd examples/c++-audio-mirror
+cd examples/audio-mirror
 cmake . -G Ninja -Bbuild -DCMAKE_BUILD_TYPE=Release
 ninja -C build
 ```

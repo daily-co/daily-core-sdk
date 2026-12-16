@@ -2,10 +2,9 @@
 
 C++ examples that use the SDK they're in:
 
-- [c++-audio-mirror](./c++-audio-mirror): joins a room and sends the audio of
-  the first participant who joins back to the room.
-- [c++-custom-tracks](./c++-custom-tracks): sends and receives custom audio
-  tracks.
+- [audio-mirror](./audio-mirror): joins a room and sends the audio of the
+  first participant who joins back to the room.
+- [custom-tracks](./custom-tracks): sends and receives custom audio tracks.
 
 See each example's README to build and run it.
 
