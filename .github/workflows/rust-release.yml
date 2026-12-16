@@ -80,6 +80,7 @@ jobs:
 
           - [ ] Bump the daily-rs version: a new daily-core-sys is a breaking change for it.
           - [ ] Update daily-rs for the API changes in this release, if any.
+          - [ ] Add the new daily-rs version to \`rust/daily-rs/CHANGELOG.md\`.
 
           After merging, publish daily-core-sys and then daily-rs to crates.io.
           EOF
