@@ -9,8 +9,8 @@ use std::time::Duration;
 
 use daily::{
     AudioSource, CallClient, CallState, ColorFormat, CustomAudioSource, CustomAudioTrack,
-    CustomVideoSource, Error, Event, Vad, VirtualCameraDevice, VirtualMicrophoneDevice,
-    VirtualSpeakerDevice,
+    CustomVideoSource, CustomVideoTrack, Error, Event, Vad, VirtualCameraDevice,
+    VirtualMicrophoneDevice, VirtualSpeakerDevice,
 };
 
 #[test]
@@ -117,6 +117,13 @@ fn many_concurrent_requests_complete() {
 fn custom_audio_track_has_an_id() {
     let source = CustomAudioSource::new(16000, 1).unwrap();
     let track = CustomAudioTrack::new(&source);
+    assert!(!track.id().is_empty());
+}
+
+#[test]
+fn custom_video_track_has_an_id() {
+    let source = CustomVideoSource::new();
+    let track = CustomVideoTrack::new(&source);
     assert!(!track.id().is_empty());
 }
 
