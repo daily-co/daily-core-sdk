@@ -412,6 +412,10 @@ typedef void WebrtcAudioDeviceModule;
 
 typedef void WebrtcTaskQueueFactory;
 
+/**
+ * Must return a retained audio device module: the context takes ownership of
+ * that reference and releases it when it is destroyed.
+ */
 typedef WebrtcAudioDeviceModule *(*DailyWebRtcContextDelegateCreateAudioDeviceModuleFn)(DailyRawWebRtcContextDelegate *delegate,
                                                                                         WebrtcTaskQueueFactory *task_queue_factory);
 
@@ -1184,6 +1188,16 @@ DailyAudioSource *daily_core_context_create_custom_audio_source_with_silence(int
                                                                              uintptr_t number_of_channels);
 
 /**
+ * Destroys a custom audio source created with
+ * [daily_core_context_create_custom_audio_source] or
+ * [daily_core_context_create_custom_audio_source_with_silence].
+ *
+ * Custom audio tracks created from it keep their own reference to it, so it is
+ * freed once they are freed too.
+ */
+void daily_core_context_destroy_custom_audio_source(DailyAudioSource *audio_source);
+
+/**
  * Writes audio frames to a custom audio source created with
  * [daily_core_context_create_custom_audio_source]. This function is
  * non-blocking.
@@ -1234,7 +1248,10 @@ int32_t daily_core_context_custom_audio_source_write_frames_async(DailyAudioSour
 const DailyAudioTrack *daily_core_context_create_custom_audio_track(DailyAudioSource *audio_source);
 
 /**
- * Destroys a custom audio track.
+ * Destroys a custom audio track created with
+ * [daily_core_context_create_custom_audio_track]: it is removed from the
+ * track repository and the reference returned on creation is released, so the
+ * caller must not release it again.
  */
 void daily_core_context_destroy_custom_audio_track(DailyAudioTrack *audio_track);
 
@@ -1242,6 +1259,15 @@ void daily_core_context_destroy_custom_audio_track(DailyAudioTrack *audio_track)
  * Creates a custom video source, which makes it possible to send video frames.
  */
 DailyVideoSource *daily_core_context_create_custom_video_source(void);
+
+/**
+ * Destroys a custom video source created with
+ * [daily_core_context_create_custom_video_source].
+ *
+ * Custom video tracks created from it keep their own reference to it, so it is
+ * freed once they are freed too.
+ */
+void daily_core_context_destroy_custom_video_source(DailyVideoSource *video_source);
 
 /**
  * Writes a video frame to a custom video source created with
@@ -1262,7 +1288,10 @@ void daily_core_context_custom_video_source_write_frame(DailyVideoSource *video_
 const DailyVideoTrack *daily_core_context_create_custom_video_track(DailyVideoSource *video_source);
 
 /**
- * Destroys a custom video track.
+ * Destroys a custom video track created with
+ * [daily_core_context_create_custom_video_track]: it is removed from the
+ * track repository and the reference returned on creation is released, so the
+ * caller must not release it again.
  */
 void daily_core_context_destroy_custom_video_track(DailyVideoTrack *video_track);
 
@@ -1341,6 +1370,16 @@ DailyVirtualCameraDevice *daily_core_context_create_virtual_camera_device(DailyD
                                                                           const char *color_format);
 
 /**
+ * Destroys a virtual camera device created with
+ * [daily_core_context_create_virtual_camera_device] and removes it from the
+ * device manager it was created with.
+ *
+ * Tracks already using the camera stay valid, but get no new frames.
+ */
+void daily_core_context_destroy_virtual_camera_device(DailyDeviceManager *device_manager,
+                                                      DailyVirtualCameraDevice *device);
+
+/**
  * Writes a video frame to a virtual camera device created with
  * [daily_core_context_create_virtual_camera_device]. The video frame
  * resolution (width and height) and color format needs to match the one
@@ -1368,6 +1407,17 @@ DailyVirtualSpeakerDevice *daily_core_context_create_virtual_speaker_device(Dail
                                                                             bool non_blocking);
 
 /**
+ * Destroys a virtual speaker device created with
+ * [daily_core_context_create_virtual_speaker_device] and removes it from the
+ * device manager it was created with.
+ *
+ * The speaker is stopped. If it is the selected speaker, no speaker is
+ * selected afterwards.
+ */
+void daily_core_context_destroy_virtual_speaker_device(DailyDeviceManager *device_manager,
+                                                       DailyVirtualSpeakerDevice *device);
+
+/**
  * Creates a virtual microphone device. A virtual microphone device can be used
  * to send audio samples to the meeting.
  *
@@ -1386,6 +1436,17 @@ DailyVirtualMicrophoneDevice *daily_core_context_create_virtual_microphone_devic
                                                                                   bool non_blocking);
 
 /**
+ * Destroys a virtual microphone device created with
+ * [daily_core_context_create_virtual_microphone_device] and removes it from
+ * the device manager it was created with.
+ *
+ * The microphone is stopped. If it is the selected microphone, no microphone
+ * is selected afterwards.
+ */
+void daily_core_context_destroy_virtual_microphone_device(DailyDeviceManager *device_manager,
+                                                          DailyVirtualMicrophoneDevice *device);
+
+/**
  * Selects the given speaker device as the system's active speaker device. This
  * can be a system or a virtual speaker. Returns true if the device was
  * selected properly, false otherwise.
@@ -1395,15 +1456,31 @@ bool daily_core_context_select_speaker_device(DailyDeviceManager *device_manager
 
 /**
  * Returns the current selected speaker device or NULL if no device is selected
- * yet.
+ * yet. The caller owns the returned reference. To get only the device's name,
+ * use [daily_core_context_get_selected_speaker_name].
  */
 DailyVirtualSpeakerDevice *daily_core_context_get_selected_speaker_device(const DailyDeviceManager *device_manager);
 
 /**
+ * Returns the name of the current selected speaker device, or NULL if no
+ * device is selected yet. The caller owns the string and must free it with
+ * [daily_core_string_free].
+ */
+const char *daily_core_context_get_selected_speaker_name(const DailyDeviceManager *device_manager);
+
+/**
  * Returns the current selected microphone device or NULL if no device is
- * selected yet.
+ * selected yet. The caller owns the returned reference. To get only the
+ * device's name, use [daily_core_context_get_selected_microphone_name].
  */
 DailyVirtualMicrophoneDevice *daily_core_context_get_selected_microphone_device(const DailyDeviceManager *device_manager);
+
+/**
+ * Returns the name of the current selected microphone device, or NULL if no
+ * device is selected yet. The caller owns the string and must free it with
+ * [daily_core_string_free].
+ */
+const char *daily_core_context_get_selected_microphone_name(const DailyDeviceManager *device_manager);
 
 /**
  * Read audio frames from a virtual speaker device created with
@@ -1435,6 +1512,11 @@ int32_t daily_core_context_virtual_microphone_device_write_frames(DailyVirtualMi
 DailyVad *daily_core_context_create_vad(uint32_t reset_period_ms,
                                         uint32_t sample_rate,
                                         uint8_t channels);
+
+/**
+ * Destroys a VAD created with [daily_core_context_create_vad].
+ */
+void daily_core_context_destroy_vad(DailyVad *vad);
 
 /**
  * Use VAD to analyze 10ms of audio frames. If more than 10ms of audio frames

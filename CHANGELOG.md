@@ -5,6 +5,61 @@ All notable changes to **daily-core-sdk** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.28.0] - 2026-12-18
+
+### Added
+
+- Added `aboutClient` to the client settings of
+  `daily_core_call_client_join()`: a JSON object of custom info about your
+  client (e.g. your app's name and version) that is included in the call logs
+  for analysis. Max 10 entries; keys max 64 characters (a-z, A-Z, 0-9, _, -);
+  values strings of max 256 characters. Invalid values make the join fail.
+
+- Added functions to free custom audio and video sources, VADs and virtual
+  devices, which could only be created until now:
+  `daily_core_context_destroy_custom_audio_source()`,
+  `daily_core_context_destroy_custom_video_source()`,
+  `daily_core_context_destroy_vad()`,
+  `daily_core_context_destroy_virtual_camera_device()`,
+  `daily_core_context_destroy_virtual_speaker_device()` and
+  `daily_core_context_destroy_virtual_microphone_device()`. A destroyed virtual
+  device is also removed from the device manager: it is stopped, no longer
+  enumerated and, if it was the selected speaker or microphone, no device is
+  selected afterwards.
+
+- Added `daily_core_context_get_selected_speaker_name()` and
+  `daily_core_context_get_selected_microphone_name()`, which return a copy of
+  the selected speaker's or microphone's name, to free with
+  `daily_core_string_free()`.
+
+### Changed
+
+- `daily_core_context_destroy_custom_audio_track()` and
+  `daily_core_context_destroy_custom_video_track()` now also release the
+  reference returned by `daily_core_context_create_custom_audio_track()` and
+  `daily_core_context_create_custom_video_track()`, like the other destroy
+  functions. Callers must not release the track after destroying it.
+
+- `daily_core_context_create_audio_device_module()` now returns a retained
+  audio device module, as the `create_audio_device_module` callback of
+  `daily_core_context_create()` requires; the context releases it when it is
+  destroyed. Used as that callback, as documented, nothing changes.
+
+### Fixed
+
+- Fixed stopping a non-blocking virtual speaker, e.g. when leaving a call,
+  never returning if more than one read was pending.
+
+- Fixed a virtual speaker or microphone selected during a call not starting if
+  no device was selected or started before, e.g. after the selected one was
+  destroyed.
+
+- Fixed custom video sources and virtual cameras never freeing their video
+  capturer and track source, even once they were freed themselves.
+
+- Fixed the audio device module never being freed when the context was
+  destroyed with `daily_core_context_destroy()`.
+
 ## [0.27.0] - 2026-12-10
 
 ### Added
