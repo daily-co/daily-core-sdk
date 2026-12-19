@@ -13,30 +13,30 @@ use std::path::{Path, PathBuf};
 
 /// The Daily Core SDK release this crate's bindings were generated from.
 /// update-sdk.sh updates it, with `SDK_CHECKSUMS`.
-const SDK_VERSION: &str = "0.27.0";
+const SDK_VERSION: &str = "0.28.0";
 
 /// SHA-256 of each platform's SDK archive in the `SDK_VERSION` release.
 #[cfg_attr(not(feature = "download"), allow(dead_code))]
 const SDK_CHECKSUMS: &[(&str, &str)] = &[
     (
         "linux-arm64",
-        "e32448097414c981b2dae3536d407d7b8062967978f304dfb4eaf5b021500211",
+        "f44fa794d268bd6bb48af0dbe0509044b01319cebd5720b784470d9b882361d6",
     ),
     (
         "linux-x86_64",
-        "f43bd8140931c461c951dd50c0fd71616dbdd85bb3dd95a38e8b12b6379bdc59",
+        "d26fdc0491eabb37ee3d0b2b2b425fca6e13dfd812351058287f690c6cd88cfa",
     ),
     (
         "macos-arm64",
-        "12ef5ee9c81cdfe335bd8a1628a7b602caf5bed221c28d4d081612c8f5ff0db8",
+        "73dbb20ce2fa7c4abf4393fc164250fe747ad1f54368283287269fb042f8b0ae",
     ),
     (
         "macos-x86_64",
-        "9ee2e9d53c25ff80d04160eeb0158cdaa75a5c3f11e5bce78dd4ab6d8744f535",
+        "6bb0e6bebeaf2205f7bd6400ab55545f275df888c62107460efaffc17f73bdda",
     ),
     (
         "windows-x86_64",
-        "f0b6c597d6c4df35e7cd361ffff562b72b99827ca8730ff69adb595511973f57",
+        "32c6be7ab74634f36d0330964f683a87690c7019b8e5a1b78d1538911e219005",
     ),
 ];
 
