@@ -237,6 +237,46 @@ fn devices_outside_a_call() {
 }
 
 #[test]
+fn dropped_devices_are_removed() {
+    let camera = VirtualCameraDevice::new("dropped-camera", 4, 2, ColorFormat::Rgb).unwrap();
+    let microphone = VirtualMicrophoneDevice::new("dropped-mic", 16000, 1).unwrap();
+    let speaker = VirtualSpeakerDevice::new("dropped-speaker", 16000, 1).unwrap();
+    speaker.select().unwrap();
+
+    let (client, _events) = CallClient::new().unwrap();
+    let listed = |name: &str| {
+        let devices = client.available_devices().unwrap();
+        [devices.camera, devices.microphone, devices.speaker]
+            .iter()
+            .flatten()
+            .any(|d| d.device_id == name)
+    };
+    for name in ["dropped-camera", "dropped-mic", "dropped-speaker"] {
+        assert!(listed(name), "{name} isn't listed");
+    }
+
+    drop(camera);
+    drop(microphone);
+    drop(speaker);
+    for name in ["dropped-camera", "dropped-mic", "dropped-speaker"] {
+        assert!(!listed(name), "{name} is still listed");
+    }
+}
+
+#[test]
+fn tracks_outlive_their_sources() {
+    let audio_source = CustomAudioSource::new(16000, 1).unwrap();
+    let audio_track = CustomAudioTrack::new(&audio_source);
+    let video_source = CustomVideoSource::new();
+    let video_track = CustomVideoTrack::new(&video_source);
+
+    drop(audio_source);
+    drop(video_source);
+    assert!(!audio_track.id().is_empty());
+    assert!(!video_track.id().is_empty());
+}
+
+#[test]
 fn vad_analyzes_10ms() {
     let mut vad = Vad::new(1000, 16000, 1).unwrap();
     let silence = vad.analyze(&[0; 160]).unwrap();
