@@ -1,6 +1,6 @@
 [package]
 name = "daily-rs"
-version = "0.1.0"
+version = "0.2.0"
 description = "Rust client for Daily built on top of the Daily Core SDK"
 readme = "README.md"
 keywords = ["daily", "webrtc", "video", "audio", "realtime"]

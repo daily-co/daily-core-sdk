@@ -7,6 +7,26 @@ changes in Daily Core itself, see the
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-12-18
+
+### Changed
+
+- Updated to the Daily Core SDK 0.28.0, through `daily-core-sys` 0.28.0.
+
+- Dropping a virtual camera, microphone or speaker now removes the device: it's
+  no longer listed or selectable, and a speaker or microphone is stopped. If it
+  was the selected speaker or microphone, none is selected afterwards. Keep a
+  device for as long as you use it, even if you only select it by name.
+
+### Fixed
+
+- Dropping a `CustomAudioSource`, `CustomVideoSource`, `Vad` or virtual device
+  now frees it. Before, they lived until the process exited. Tracks keep their
+  own reference to their source, so a source can be dropped while a track still
+  uses it.
+
+- Dropping a `CustomAudioTrack` or `CustomVideoTrack` now frees it.
+
 ## [0.1.0] - 2026-12-15
 
 ### Added

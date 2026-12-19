@@ -22,7 +22,7 @@ apps that join Daily calls, such as bots and media pipelines.
 
 ```toml
 [dependencies]
-daily-rs = "0.1"
+daily-rs = "0.2"
 ```
 
 The [`daily-core-sys`](https://crates.io/crates/daily-core-sys) crate downloads
@@ -95,7 +95,7 @@ feature, and `DAILY_CORE_SDK_DIR` is then required:
 
 ```toml
 [dependencies]
-daily-rs = { version = "0.1", default-features = false }
+daily-rs = { version = "0.2", default-features = false }
 ```
 
 ## Shipping your app
