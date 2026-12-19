@@ -120,7 +120,7 @@ download the SDK for you:
 
 ```toml
 [dependencies]
-daily-rs = "0.1"
+daily-rs = "0.2"
 ```
 
 See the [`daily-rs` README](./rust/daily-rs) to get started, and the

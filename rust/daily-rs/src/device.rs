@@ -4,15 +4,16 @@
 //! or microphone in the input settings by its name, and a virtual speaker
 //! with [`VirtualSpeakerDevice::select()`].
 //!
-//! Daily Core has no function to free virtual devices or VADs, so they live
-//! until the process exits: create them once and reuse them.
+//! Dropping a virtual device removes it: it's no longer listed or selectable,
+//! and a speaker or microphone is stopped, which ends its pending reads or
+//! writes. If it was the selected speaker or microphone, none is selected
+//! afterwards. Keep a device for as long as you use it, even if you only
+//! select it by name.
 
-use std::ffi::{CString, c_char};
 use std::future::Future;
 use std::pin::Pin;
 use std::ptr::NonNull;
 use std::slice;
-use std::sync::{Mutex, PoisonError};
 use std::task::{Context, Poll};
 
 use daily_core_sys as sys;
@@ -22,21 +23,6 @@ use crate::context::device_manager;
 use crate::error::{Error, Result};
 use crate::media::{ColorFormat, WriteFrames, cstring, frames_in, on_frames_written, pad_to_10ms};
 
-/// The virtual microphones, by device pointer, with their names. Daily Core
-/// asks for the name of the selected microphone, but has no function to get a
-/// device's name.
-static MICROPHONES: Mutex<Vec<(usize, CString)>> = Mutex::new(Vec::new());
-
-/// The name of a virtual microphone, or `""`. The name lives as long as the
-/// process, like the device.
-pub(crate) fn microphone_name(device: *const sys::DailyVirtualMicrophoneDevice) -> *const c_char {
-    let microphones = MICROPHONES.lock().unwrap_or_else(PoisonError::into_inner);
-    microphones
-        .iter()
-        .find(|(ptr, _)| *ptr == device as usize)
-        .map_or(c"".as_ptr(), |(_, name)| name.as_ptr())
-}
-
 fn create<T>(ptr: *mut T, what: &str) -> Result<NonNull<T>> {
     NonNull::new(ptr)
         .ok_or_else(|| Error::InvalidResponse(format!("Daily Core returned no {what}")))
@@ -45,6 +31,8 @@ fn create<T>(ptr: *mut T, what: &str) -> Result<NonNull<T>> {
 /// A camera that sends the frames you write. Select it in the input settings
 /// with [`CameraInput::device()`](crate::types::CameraInput::device) and its
 /// name.
+///
+/// Dropping it removes the camera: tracks already using it get no new frames.
 #[derive(Debug)]
 pub struct VirtualCameraDevice {
     ptr: NonNull<sys::DailyVirtualCameraDevice>,
@@ -121,6 +109,17 @@ impl VirtualCameraDevice {
     }
 }
 
+impl Drop for VirtualCameraDevice {
+    fn drop(&mut self) {
+        unsafe {
+            sys::daily_core_context_destroy_virtual_camera_device(
+                device_manager(),
+                self.ptr.as_ptr(),
+            );
+        }
+    }
+}
+
 /// A microphone that sends the audio you write. Select it in the input
 /// settings with
 /// [`MicrophoneInput::device()`](crate::types::MicrophoneInput::device) and
@@ -128,6 +127,9 @@ impl VirtualCameraDevice {
 ///
 /// Writes return as soon as the samples are copied: await the returned
 /// [`WriteFrames`] to pace writes in real time.
+///
+/// Dropping it removes the microphone and stops it, which waits for its
+/// pending writes to end.
 #[derive(Debug)]
 pub struct VirtualMicrophoneDevice {
     ptr: NonNull<sys::DailyVirtualMicrophoneDevice>,
@@ -156,13 +158,8 @@ impl VirtualMicrophoneDevice {
                 true,
             )
         };
-        let ptr = create(ptr, "virtual microphone")?;
-        MICROPHONES
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push((ptr.as_ptr() as usize, c_name));
         Ok(Self {
-            ptr,
+            ptr: create(ptr, "virtual microphone")?,
             name: name.to_string(),
             sample_rate,
             channels,
@@ -228,8 +225,22 @@ impl VirtualMicrophoneDevice {
     }
 }
 
+impl Drop for VirtualMicrophoneDevice {
+    fn drop(&mut self) {
+        unsafe {
+            sys::daily_core_context_destroy_virtual_microphone_device(
+                device_manager(),
+                self.ptr.as_ptr(),
+            );
+        }
+    }
+}
+
 /// A speaker that gives you the call's audio: the remote participants,
 /// mixed. Select it with [`select()`](Self::select).
+///
+/// Dropping it removes the speaker and stops it, which waits for its pending
+/// reads to end.
 #[derive(Debug)]
 pub struct VirtualSpeakerDevice {
     ptr: NonNull<sys::DailyVirtualSpeakerDevice>,
@@ -334,6 +345,17 @@ impl VirtualSpeakerDevice {
     }
 }
 
+impl Drop for VirtualSpeakerDevice {
+    fn drop(&mut self) {
+        unsafe {
+            sys::daily_core_context_destroy_virtual_speaker_device(
+                device_manager(),
+                self.ptr.as_ptr(),
+            );
+        }
+    }
+}
+
 struct ReadTarget {
     sender: oneshot::Sender<Vec<i16>>,
     channels: usize,
@@ -435,6 +457,12 @@ impl Vad {
         Ok(unsafe {
             sys::daily_core_context_vad_analyze(self.ptr.as_ptr(), samples.as_ptr(), num_frames)
         })
+    }
+}
+
+impl Drop for Vad {
+    fn drop(&mut self) {
+        unsafe { sys::daily_core_context_destroy_vad(self.ptr.as_ptr()) };
     }
 }
 

@@ -222,13 +222,29 @@ unsafe extern "C" fn create_audio_device_module(
     }
 }
 
-/// The name of the selected microphone: a virtual microphone, or none.
+thread_local! {
+    /// The last microphone name returned to Daily Core by this thread. Daily
+    /// Core borrows it: it copies it right away.
+    static AUDIO_DEVICE: RefCell<CString> = RefCell::new(CString::default());
+}
+
+/// The name of the selected microphone: a virtual microphone, or `""` if none
+/// is selected.
 unsafe extern "C" fn get_audio_device(
     delegate: *mut sys::DailyRawWebRtcContextDelegate,
 ) -> *const c_char {
-    let selected =
-        unsafe { sys::daily_core_context_get_selected_microphone_device(delegate.cast()) };
-    crate::device::microphone_name(selected)
+    let name = unsafe { sys::daily_core_context_get_selected_microphone_name(delegate.cast()) };
+    let name = if name.is_null() {
+        CString::default()
+    } else {
+        let owned = unsafe { CStr::from_ptr(name) }.to_owned();
+        unsafe { sys::daily_core_string_free(name) };
+        owned
+    };
+    AUDIO_DEVICE.with(|cell| {
+        *cell.borrow_mut() = name;
+        cell.borrow().as_ptr()
+    })
 }
 
 unsafe extern "C" fn set_audio_device(

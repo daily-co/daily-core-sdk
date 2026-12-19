@@ -451,8 +451,8 @@ pub(crate) unsafe fn take_string(string: *const c_char) -> Option<String> {
 /// Its sample rate and channels are set when it's created: Daily Core sends
 /// everything written to it in that format.
 ///
-/// Daily Core has no function to free an audio source, so it lives until the
-/// process exits: create one per track and reuse it.
+/// Tracks keep their own reference to it, so it can be dropped while a track
+/// still uses it.
 #[derive(Debug)]
 pub struct CustomAudioSource {
     ptr: NonNull<sys::DailyAudioSource>,
@@ -633,6 +633,12 @@ impl Future for WriteFrames {
     }
 }
 
+impl Drop for CustomAudioSource {
+    fn drop(&mut self) {
+        unsafe { sys::daily_core_context_destroy_custom_audio_source(self.ptr.as_ptr()) };
+    }
+}
+
 /// An audio track that sends what's written to a [`CustomAudioSource`]. Add
 /// it to a call with [`CallClient::add_custom_audio_track()`](crate::CallClient::add_custom_audio_track),
 /// or use its [`id()`](Self::id) as the microphone's `customTrack` in the
@@ -678,8 +684,8 @@ impl Drop for CustomAudioTrack {
 /// A source of video to send to a call, as a custom video track. Write to it
 /// with [`write_frame()`](Self::write_frame).
 ///
-/// Daily Core has no function to free a video source, so it lives until the
-/// process exits: create one per track and reuse it.
+/// Tracks keep their own reference to it, so it can be dropped while a track
+/// still uses it.
 #[derive(Debug)]
 pub struct CustomVideoSource {
     ptr: NonNull<sys::DailyVideoSource>,
@@ -727,6 +733,12 @@ impl CustomVideoSource {
 impl Default for CustomVideoSource {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+impl Drop for CustomVideoSource {
+    fn drop(&mut self) {
+        unsafe { sys::daily_core_context_destroy_custom_video_source(self.ptr.as_ptr()) };
     }
 }
 

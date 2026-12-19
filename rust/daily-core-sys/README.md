@@ -21,7 +21,7 @@ To use an SDK you already have, e.g. offline, set `DAILY_CORE_SDK_DIR` to an
 unpacked SDK, the folder with `include/` and `lib/`:
 
 ```bash
-DAILY_CORE_SDK_DIR=/path/to/daily-core-sdk-0.27.0-linux-x86_64 cargo build
+DAILY_CORE_SDK_DIR=/path/to/daily-core-sdk-0.28.0-linux-x86_64 cargo build
 ```
 
 The download is the `download` feature, on by default. Without it, the build
@@ -29,7 +29,7 @@ script has no network dependencies and `DAILY_CORE_SDK_DIR` is required:
 
 ```toml
 [dependencies]
-daily-core-sys = { version = "0.27.0", default-features = false }
+daily-core-sys = { version = "0.28.0", default-features = false }
 ```
 
 ## Shipping the library
