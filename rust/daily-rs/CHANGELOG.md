@@ -13,10 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Updated to the Daily Core SDK 0.28.0, through `daily-core-sys` 0.28.0.
 
-- Dropping a virtual camera, microphone or speaker now removes the device: it's
-  no longer listed or selectable, and a speaker or microphone is stopped. If it
-  was the selected speaker or microphone, none is selected afterwards. Keep a
-  device for as long as you use it, even if you only select it by name.
+- Dropping a `VirtualCameraDevice`, `VirtualMicrophoneDevice` or
+  `VirtualSpeakerDevice` now removes the device. Before, dropping it did
+  nothing, and the device lived until the process exited. A call stops getting
+  video or audio from a device once it's dropped, even if the call selected it
+  by name, so keep the device for as long as the call uses it.
 
 ### Fixed
 
